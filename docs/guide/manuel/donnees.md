@@ -15,7 +15,7 @@ Chaque carte indique la collecte, le nom, le nombre de lignes importées et apr�
 *Figure 14. L'import d'un fichier Kobo avec son questionnaire.*
 
 1. **« Choisir un fichier »** : Excel (`.xlsx`, `.xlsm`, `.xls`), CSV, SPSS (`.sav`, `.zsav`) ou Stata (`.dta`).
-2. **Feuille** : pour un classeur à plusieurs feuilles, l'application choisit celle qui contient les données (la plus grande) ; on peut en choisir une autre. Les 5 premières lignes s'affichent pour vérifier.
+2. **Feuille** : pour un classeur à plusieurs feuilles, l'application choisit celle qui contient les données (la plus grande) ; on peut en choisir une autre. Un aperçu des 20 premières lignes, avec toutes les colonnes, s'affiche pour vérifier que le fichier est bien lu.
 3. **Nom du jeu de données** : tel qu'il apparaîtra dans l'analyse et le rapport.
 4. **Collecte** : Référence, Mi-parcours, Fin de projet ou Suivi. C'est ce qui permet de comparer la référence et la fin de projet.
 5. **Questionnaire** : si le classeur contient aussi le questionnaire Kobo ou ODK (feuilles `survey` et `choices` au format XLSForm), une case propose de l'utiliser. Les colonnes et les codes prennent alors leurs libellés lisibles, dans toutes les langues du questionnaire.
@@ -33,9 +33,20 @@ Les fichiers SPSS et Stata apportent leurs propres libellés de variables et de 
 | **Pondération** | La colonne des poids de sondage. Proposée automatiquement si une colonne s'appelle `weights`, `weight`, `poids`, `wt`, `survey_weight` ou `hh_weight` |
 | **Strates** | Une ou plusieurs colonnes de stratification ; plusieurs colonnes sont combinées (groupe de population × région). Une colonne `strata`, `strate` ou `zone` est proposée d'office |
 | **Grappes (unités primaires)** | Village, zone de dénombrement ou site, si le tirage s'est fait en grappes. Une colonne `cluster`, `psu`, `village` ou `grappe` est proposée d'office |
-| **Identifiant des lignes** | Sert à repérer les doublons, par exemple `_uuid` dans Kobo |
+| **Type de pondération** | Apparaît quand une colonne de poids est choisie : voir ci-dessous |
+| **Identifiant des lignes** | Une à cinq colonnes qui, ensemble, identifient une ligne de façon unique (par exemple `_uuid` dans Kobo, ou village et numéro de ménage). Sert à repérer les doublons et à apparier deux collectes |
 
 Sans pondération ni strates ni grappes, l'échantillon est traité comme **aléatoire simple**. Le plan choisi est utilisé par tous les calculs : estimations, comparaisons, tests.
+
+**Type de pondération.** La colonne de poids peut se lire de trois façons :
+
+| Type | Quand le choisir | Effet |
+|---|---|---|
+| **Sondage** (par défaut) | Poids de tirage ou d'extrapolation | Plan d'enquête complet, avec strates et grappes |
+| **Fréquence** | Chaque ligne représente plusieurs observations identiques | Les lignes sont répétées autant de fois que leur poids (arrondi), jusqu'à 2 000 000 de lignes |
+| **Normalisé** | Poids mis à l'échelle pour valoir 1 en moyenne | Même calcul que le sondage ; le rapport précise qu'un effectif pondéré n'est pas un nombre d'unités dans la population |
+
+Le type choisi est rappelé dans la section méthode du rapport.
 
 > **Attention aux poids normalisés.** Certains poids sont mis à l'échelle pour que leur moyenne vaille 1. Ils corrigent correctement les pourcentages et les moyennes, mais un **effectif** pondéré n'est alors pas un nombre de ménages dans la population. L'application le signale dans l'onglet Qualité, et avertit si l'on compare des effectifs entre deux enquêtes dont les poids ne sont pas à la même échelle.
 

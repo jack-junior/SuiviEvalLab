@@ -52,7 +52,13 @@ T = {
         "col_status": "Statut",
         "status": {"achieved": "Atteint", "on_track": "En bonne voie", "late": "En retard", "unknown": "Non évalué"},
         "results": "Résultats par résultat attendu",
-        "levels": {"impact": "Impact", "outcome": "Effet", "output": "Extrant", "activity": "Activité"},
+        "levels": {
+            "impact": "Impact",
+            "outcome": "Effet",
+            "output": "Produit",
+            "activity": "Activité",
+            "detail": "Détail",
+        },
         "definition": "Définition : ",
         "source": "Source : ",
         "no_data": "Aucune donnée disponible pour cet indicateur.",
@@ -83,7 +89,7 @@ T = {
         "col_group": "Groupe",
         "chart_target": "Cible",
         "chart_ylab_percent": "% des observations",
-        "framework": "Cadre de résultats",
+        "framework": "Logique d'intervention",
         "tests_title": "Analyses complémentaires",
         "test_untitled": "Test statistique",
         "test_failed": "Ce test n'a pas pu être recalculé : {detail}",
@@ -100,6 +106,9 @@ T = {
         "design": "Plan d'enquête : {text}.",
         "design_none": "échantillon aléatoire simple, sans pondération",
         "design_weights": "pondération par « {w} »",
+        "weight_type_sampling": "poids de sondage",
+        "weight_type_frequency": "poids de fréquence : chaque ligne compte pour autant d'unités que son poids",
+        "weight_type_normalised": "poids normalisés : les effectifs pondérés ne sont pas des effectifs de la population",
         "design_strata": "strates « {s} »",
         "design_cluster": "grappes « {c} »",
         "rules": "Journal de nettoyage",
@@ -137,6 +146,7 @@ T = {
             "survey_total": "Effectif estimé dans la population à partir des poids de sondage, intervalle de confiance par linéarisation de Taylor (survey::svytotal).",
             "ratio": "Ratio de deux sommes avec intervalle de confiance par la méthode delta (survey::svyratio, poids égaux).",
             "survey_ratio": "Ratio de deux sommes pondérées selon le plan d'enquête, intervalle de confiance par la méthode delta (survey::svyratio).",
+            "custom_delta": "Formule définie par l'utilisateur appliquée à des totaux pondérés selon le plan d'enquête, erreur type par la méthode delta (survey::svycontrast).",
         },
         "tests": {
             "z_survey_prop": "Différence entre deux enquêtes indépendantes, chacune analysée avec son plan d'enquête ; erreur type combinée et test z.",
@@ -145,6 +155,7 @@ T = {
             "welch": "Test t de Welch de comparaison de deux moyennes.",
             "z_survey_total": "Différence entre deux effectifs estimés sur deux enquêtes indépendantes ; erreur type combinée et test z.",
             "z_ratio": "Différence entre deux ratios estimés sur deux enquêtes indépendantes ; erreur type combinée et test z.",
+            "z_custom": "Différence entre deux estimations d'une formule personnalisée sur deux enquêtes indépendantes ; erreur type combinée et test z.",
             "descriptive": "Différence entre deux effectifs observés, sans test statistique (pas de plan de sondage).",
         },
         "methods_intro": "Tous les calculs sont faits par R. Les résultats sont accompagnés de leur intervalle de confiance à 95 % ; les comparaisons donnent la différence, son intervalle, la valeur p et une taille d'effet ({effect}).",
@@ -167,7 +178,13 @@ T = {
         "col_status": "Status",
         "status": {"achieved": "Achieved", "on_track": "On track", "late": "Late", "unknown": "Not assessed"},
         "results": "Results by expected result",
-        "levels": {"impact": "Impact", "outcome": "Outcome", "output": "Output", "activity": "Activity"},
+        "levels": {
+            "impact": "Impact",
+            "outcome": "Outcome",
+            "output": "Output",
+            "activity": "Activity",
+            "detail": "Detail",
+        },
         "definition": "Definition: ",
         "source": "Source: ",
         "no_data": "No data available for this indicator.",
@@ -193,7 +210,7 @@ T = {
         "col_group": "Group",
         "chart_target": "Target",
         "chart_ylab_percent": "% of observations",
-        "framework": "Results framework",
+        "framework": "Intervention logic",
         "tests_title": "Additional analyses",
         "test_untitled": "Statistical test",
         "test_failed": "This test could not be recalculated: {detail}",
@@ -210,6 +227,9 @@ T = {
         "design": "Survey design: {text}.",
         "design_none": "simple random sample, unweighted",
         "design_weights": 'weights "{w}"',
+        "weight_type_sampling": "sampling weights",
+        "weight_type_frequency": "frequency weights: each row counts for as many units as its weight",
+        "weight_type_normalised": "normalised weights: weighted counts are not population numbers",
         "design_strata": 'strata "{s}"',
         "design_cluster": 'clusters "{c}"',
         "rules": "Cleaning journal",
@@ -247,6 +267,7 @@ T = {
             "survey_total": "Population count estimated from the sampling weights, Taylor linearisation confidence interval (survey::svytotal).",
             "ratio": "Ratio of two sums with a delta-method confidence interval (survey::svyratio, equal weights).",
             "survey_ratio": "Ratio of two sums weighted by the survey design, delta-method confidence interval (survey::svyratio).",
+            "custom_delta": "User-defined formula applied to totals weighted by the survey design, standard error by the delta method (survey::svycontrast).",
         },
         "tests": {
             "z_survey_prop": "Difference between two independent surveys, each analysed with its own design; combined standard error and z test.",
@@ -255,6 +276,7 @@ T = {
             "welch": "Welch t test comparing two means.",
             "z_survey_total": "Difference between two population counts estimated from two independent surveys; combined standard error and z test.",
             "z_ratio": "Difference between two ratios estimated from two independent surveys; combined standard error and z test.",
+            "z_custom": "Difference between two estimates of a custom formula from two independent surveys; combined standard error and z test.",
             "descriptive": "Difference between two observed counts, without a statistical test (no sampling design).",
         },
         "methods_intro": "All calculations are done in R. Results come with their 95% confidence interval; comparisons give the difference, its interval, the p-value and an effect size ({effect}).",
@@ -365,7 +387,7 @@ def _move_after(anchor: Any, elements: list[Any]) -> None:
     ref_parent.remove(anchor._p)
 
 
-def _table(doc: Any, header: list[str], rows: list[list[str]], widths: list[float] | None = None) -> None:
+def _table(doc: Any, header: list[str], rows: list[list[str]], widths: list[float] | None = None) -> Any:
     table = doc.add_table(rows=1, cols=len(header))
     try:
         table.style = "Table Grid"
@@ -396,6 +418,7 @@ def _table(doc: Any, header: list[str], rows: list[list[str]], widths: list[floa
             for i, w in enumerate(widths):
                 row.cells[i].width = Cm(w)
     doc.add_paragraph()
+    return table
 
 
 def _setup(doc: Any) -> None:
@@ -418,7 +441,8 @@ def _setup(doc: Any) -> None:
 def _design_text(design: dict[str, Any], t: dict[str, Any]) -> str:
     parts = []
     if design.get("weights"):
-        parts.append(t["design_weights"].format(w=design["weights"]))
+        kind = design.get("weight_type") or "sampling"
+        parts.append(t["design_weights"].format(w=design["weights"]) + f" ({t['weight_type_' + kind]})")
     if design.get("strata"):
         parts.append(t["design_strata"].format(s=" × ".join(design["strata"])))
     if design.get("cluster"):
@@ -561,7 +585,7 @@ def _routine_section(doc: Any, svc: Any, ind: dict[str, Any], an: dict[str, Any]
         },
     )
     doc.add_picture(str(png), width=Cm(15))
-    cats = ind.get("categories") or []
+    cats: list[str] = []  # breakdowns are shown by the tracking report (J5)
     header = [
         rt["col_period"],
         rt["col_achieved"],

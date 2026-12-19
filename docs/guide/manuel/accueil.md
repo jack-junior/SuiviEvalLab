@@ -18,7 +18,7 @@ L'accueil propose deux blocs et deux liens :
 
 | Élément | Action | Ce qui se passe |
 |---|---|---|
-| **Nouveau projet** | « Créer un projet », saisir un nom, choisir le modèle de cadre de résultats, puis « Choisir l'emplacement » | Un fichier `.sme` vide est créé à l'endroit choisi et le projet s'ouvre sur le cadre de résultats |
+| **Nouveau projet** | « Créer un projet », saisir un nom, choisir le modèle de cadre logique, puis « Choisir l'emplacement » | Un fichier `.sme` vide est créé à l'endroit choisi et le projet s'ouvre sur la logique d'intervention |
 | **Ouvrir un projet** | « Ouvrir un fichier » | Ouvre un fichier `.sme` existant, par exemple reçu d'un collègue |
 | Lien **« Découvrir avec un projet d'exemple »** | Choisir l'emplacement du fichier | Crée un projet complet à partir de deux enquêtes publiques (REACH, Irak, 2019 et 2020) : cadre, trois indicateurs d'enquête, un indicateur de suivi de routine, données, nettoyage. Idéal pour découvrir l'application |
 | Lien **« Calculer une taille d'échantillon »** | Un clic | Ouvre le calculateur sans ouvrir de projet (voir [Outils](outils.md)) |
@@ -27,9 +27,9 @@ L'accueil propose deux blocs et deux liens :
 
 ![Création d'un projet](../img/04-nouveau-projet.png)
 
-*Figure 4. Le choix du modèle de cadre de résultats à la création d'un projet.*
+*Figure 4. Le choix du modèle de cadre logique à la création d'un projet.*
 
-Le panneau demande le nom du projet et le **modèle de cadre de résultats**, c'est-à-dire la chaîne de niveaux attendue par le bailleur :
+Le panneau demande le nom du projet et le **modèle de cadre logique**, c'est-à-dire la chaîne de niveaux attendue par le bailleur :
 
 | Modèle | Niveaux |
 |---|---|
@@ -40,7 +40,7 @@ Le panneau demande le nom du projet et le **modèle de cadre de résultats**, c'
 | **Banque mondiale** | Objectif de développement du projet, Résultat intermédiaire |
 | **Personnalisé** | De 2 à 4 niveaux nommés en français et en anglais, en précisant ceux qui portent des indicateurs |
 
-Le modèle peut être changé plus tard depuis l'écran Cadre de résultats (voir [Cadre de résultats](cadre.md)).
+Le modèle peut être changé plus tard depuis l'écran Logique d'intervention (voir [Logique d'intervention](cadre.md)).
 
 Les boutons qui ont besoin des moteurs de calcul restent grisés pendant leur démarrage, qui prend quelques secondes après l'ouverture de l'application. L'indicateur en bas à gauche passe alors à **« Moteurs prêts »**.
 
@@ -73,7 +73,7 @@ Au-delà de quatre projets, un champ **« Chercher un projet »** filtre la li
 
 **La barre latérale (à gauche)**
 
-- Le nom du projet ouvert, puis les sept étapes : Vue d'ensemble, Cadre de résultats, Indicateurs, Données, Analyse, Tests, Rapport. Le chiffre à droite de certaines étapes indique le nombre d'éléments (indicateurs, jeux de données, etc.).
+- Le nom du projet ouvert, puis les sept étapes : Vue d'ensemble, Logique d'intervention, Indicateurs, Données, Analyse, Tests, Rapport. Le chiffre à droite de certaines étapes indique le nombre d'éléments (indicateurs, jeux de données, etc.).
 - **Fermer le projet** : revient à l'accueil. Rien n'est perdu, tout est déjà enregistré.
 - **Moteurs prêts** : état des moteurs de calcul ; un clic ouvre l'écran Moteurs.
 - **FR / EN** : langue de l'interface. Le choix est mémorisé.

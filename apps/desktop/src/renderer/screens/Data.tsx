@@ -4,10 +4,26 @@
 // Data: import Excel, Kobo or CSV files, survey design, cleaning journal, data table.
 
 import { useEffect, useMemo, useState } from "react";
-import { allColumns, call, Dataset, Design, Inspection, Picked, pick, Round, Rule, RuleKind } from "../api";
+import {
+  allColumns,
+  call,
+  Dataset,
+  Design,
+  idColumnsOf,
+  Inspection,
+  Picked,
+  pick,
+  Round,
+  Rule,
+  RuleKind,
+  WEIGHT_TYPES,
+  WeightType,
+} from "../api";
 import { useI18n } from "../i18n";
 import { pickLabel, useLabels } from "../labels";
 import { useProject } from "../state";
+import { ConnectionsPanel } from "./Connections";
+import { periodLabel } from "../monitoring";
 import { Confirm, Empty, Field, Icon, IconButton, Notice, Panel } from "../ui";
 import { ADVANCED, AdvancedFields, GROUPS } from "./AdvancedRule";
 import { DataTable } from "./DataTable";
@@ -24,6 +40,7 @@ export function Data() {
   const [importing, setImporting] = useState(false);
   const [merging, setMerging] = useState(false);
   const [stacking, setStacking] = useState(false);
+  const [servers, setServers] = useState(false);
   if (!snap) return null;
   const current = snap.datasets.find((d) => d.id === focus) ?? null;
 
@@ -36,23 +53,28 @@ export function Data() {
           <h1>{t("nav.data")}</h1>
           <p className="lead">{t("data.lead")}</p>
         </div>
-        {snap.datasets.length > 0 && (
-          <div className="row-actions">
-            {snap.datasets.length > 1 && (
-              <>
-                <button className="btn" onClick={() => setStacking(true)} data-testid="stack-data">
-                  {t("stack.open")}
-                </button>
-                <button className="btn" onClick={() => setMerging(true)} data-testid="merge-data">
-                  {t("merge.open")}
-                </button>
-              </>
-            )}
-            <button className="btn primary" onClick={() => setImporting(true)} data-testid="import-data">
-              {t("data.import")}
-            </button>
-          </div>
-        )}
+        <div className="row-actions">
+          <button className="btn" onClick={() => setServers(true)} data-testid="open-servers">
+            {t("cx.open")}
+          </button>
+          {snap.datasets.length > 0 && (
+            <>
+              {snap.datasets.length > 1 && (
+                <>
+                  <button className="btn" onClick={() => setStacking(true)} data-testid="stack-data">
+                    {t("stack.open")}
+                  </button>
+                  <button className="btn" onClick={() => setMerging(true)} data-testid="merge-data">
+                    {t("merge.open")}
+                  </button>
+                </>
+              )}
+              <button className="btn primary" onClick={() => setImporting(true)} data-testid="import-data">
+                {t("data.import")}
+              </button>
+            </>
+          )}
+        </div>
       </div>
       {error && <Notice kind="error">{error}</Notice>}
       {snap.datasets.length === 0 ? (
@@ -91,13 +113,18 @@ export function Data() {
       {importing && <ImportPanel onClose={() => setImporting(false)} />}
       {merging && <MergePanel onClose={() => setMerging(false)} />}
       {stacking && <StackPanel onClose={() => setStacking(false)} />}
+      {servers && <ConnectionsPanel onClose={() => setServers(false)} />}
     </div>
   );
 }
 
 function designText(d: Design, t: (k: string, v?: Record<string, string | number>) => string) {
   const parts = [];
-  if (d.weights) parts.push(t("data.designWeights", { col: d.weights }));
+  if (d.weights) {
+    const kind = d.weight_type ?? "sampling";
+    const type = kind === "sampling" ? "" : ` (${t(`data.wt_${kind}`).toLowerCase()})`;
+    parts.push(t("data.designWeights", { col: d.weights }) + type);
+  }
   if (d.strata.length) parts.push(t("data.designStrata", { col: d.strata.join(" × ") }));
   if (d.cluster) parts.push(t("data.designCluster", { col: d.cluster }));
   return parts.length ? parts.join(", ") : t("data.designNone");
@@ -111,7 +138,7 @@ function ImportPanel({ onClose }: { onClose: () => void }) {
   const [name, setName] = useState("");
   const [round, setRound] = useState<Round>(snap?.datasets.length ? "endline" : "baseline");
   const [design, setDesign] = useState<Design>({ weights: null, strata: [], cluster: null });
-  const [idCol, setIdCol] = useState<string | null>(null);
+  const [idCols, setIdCols] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [useForm, setUseForm] = useState(true);
@@ -123,7 +150,7 @@ function ImportPanel({ onClose }: { onClose: () => void }) {
       const res = await call<Inspection>("dataset.inspect", { file_token: f.token, sheet });
       setInfo(res);
       setDesign(res.design);
-      setIdCol(res.id_column);
+      setIdCols(res.id_columns);
       if (!name) setName(f.name.replace(/\.[^.]+$/, ""));
     } catch (e) {
       setErr(describe(e));
@@ -151,7 +178,7 @@ function ImportPanel({ onClose }: { onClose: () => void }) {
         name: name.trim() || info.file_name,
         round,
         design,
-        id_column: idCol,
+        id_columns: idCols,
         form: useForm && info.form ? info.form : null,
       },
       "import",
@@ -207,20 +234,26 @@ function ImportPanel({ onClose }: { onClose: () => void }) {
               )}
             </Field>
           )}
-          <p className="muted small">{t("data.columnsFound", { n: cols.length })}</p>
-          <div className="sample-wrap">
+          <p className="muted small">{t("data.columnsFound", { n: cols.length, rows: info.sample.length })}</p>
+          <div className="sample-wrap import-preview" data-testid="import-preview" tabIndex={0}>
             <table className="table compact">
               <thead>
                 <tr>
-                  {cols.slice(0, 12).map((c) => (
-                    <th key={c}>{c}</th>
+                  <th className="row-no" scope="col">
+                    #
+                  </th>
+                  {cols.map((c) => (
+                    <th key={c} scope="col">
+                      {c}
+                    </th>
                   ))}
                 </tr>
               </thead>
               <tbody>
-                {info.sample.slice(0, 5).map((r, i) => (
+                {info.sample.map((r, i) => (
                   <tr key={i}>
-                    {r.slice(0, 12).map((v, j) => (
+                    <td className="row-no">{i + 1}</td>
+                    {r.map((v, j) => (
                       <td key={j}>{v ?? ""}</td>
                     ))}
                   </tr>
@@ -268,7 +301,7 @@ function ImportPanel({ onClose }: { onClose: () => void }) {
               </span>
             </label>
           )}
-          <DesignFields columns={cols} design={design} onChange={setDesign} idCol={idCol} onIdCol={setIdCol} />
+          <DesignFields columns={cols} design={design} onChange={setDesign} idCols={idCols} onIdCols={setIdCols} />
         </>
       )}
     </Panel>
@@ -279,14 +312,14 @@ function DesignFields({
   columns,
   design,
   onChange,
-  idCol,
-  onIdCol,
+  idCols,
+  onIdCols,
 }: {
   columns: string[];
   design: Design;
   onChange: (d: Design) => void;
-  idCol: string | null;
-  onIdCol: (c: string | null) => void;
+  idCols: string[];
+  onIdCols: (c: string[]) => void;
 }) {
   const { t } = useI18n();
   const select = (value: string | null, set: (v: string | null) => void, testId?: string) => (id: string) => (
@@ -308,8 +341,31 @@ function DesignFields({
       <h3 className="panel-section">{t("data.designTitle")}</h3>
       <p className="muted small">{t("data.designHelp")}</p>
       <Field label={t("data.weights")}>
-        {select(design.weights, (v) => onChange({ ...design, weights: v }), "design-weights")}
+        {select(
+          design.weights,
+          (v) => onChange({ ...design, weights: v, weight_type: v ? design.weight_type : undefined }),
+          "design-weights",
+        )}
       </Field>
+      {design.weights && (
+        <div className="field" data-testid="weight-type">
+          <span className="label">{t("data.weightType")}</span>
+          <div className="chips">
+            {WEIGHT_TYPES.map((k: WeightType) => (
+              <button
+                key={k}
+                className="chip"
+                aria-pressed={(design.weight_type ?? "sampling") === k}
+                onClick={() => onChange({ ...design, weight_type: k === "sampling" ? undefined : k })}
+                data-testid={`weight-type-${k}`}
+              >
+                {t(`data.wt_${k}`)}
+              </button>
+            ))}
+          </div>
+          <div className="field-hint">{t(`data.wtHint_${design.weight_type ?? "sampling"}`)}</div>
+        </div>
+      )}
       <div className="field">
         <span className="label">{t("data.strata")}</span>
         <div className="chips">
@@ -343,9 +399,37 @@ function DesignFields({
       <Field label={t("data.cluster")} hint={t("data.clusterHint")}>
         {select(design.cluster, (v) => onChange({ ...design, cluster: v }))}
       </Field>
-      <Field label={t("data.idColumn")} hint={t("data.idHint")}>
-        {select(idCol, onIdCol)}
-      </Field>
+      <div className="field" data-testid="id-columns">
+        <span className="label">{t("data.idColumn")}</span>
+        <div className="chips">
+          {idCols.map((c) => (
+            <button
+              key={c}
+              className="chip"
+              aria-pressed="true"
+              onClick={() => onIdCols(idCols.filter((x) => x !== c))}
+              title={t("common.remove")}
+            >
+              {c} ×
+            </button>
+          ))}
+          <select
+            className="input inline"
+            value=""
+            onChange={(e) => e.target.value && onIdCols([...idCols, e.target.value])}
+            aria-label={t("data.addIdColumn")}
+            data-testid="id-add"
+          >
+            <option value="">{idCols.length ? t("data.addIdColumn") : t("data.chooseIdColumn")}</option>
+            {columns
+              .filter((c) => !idCols.includes(c))
+              .map((c) => (
+                <option key={c}>{c}</option>
+              ))}
+          </select>
+        </div>
+        <div className="field-hint">{t("data.idHint")}</div>
+      </div>
     </>
   );
 }
@@ -515,14 +599,15 @@ function StackLine({ ds }: { ds: Dataset }) {
 }
 
 function SettingsPanel({ ds, onClose }: { ds: Dataset; onClose: () => void }) {
-  const { t } = useI18n();
-  const { run } = useProject();
+  const { t, lang } = useI18n();
+  const { run, snap } = useProject();
+  const [period, setPeriod] = useState(ds.period ?? "");
   const [name, setName] = useState(ds.name);
   const [round, setRound] = useState<Round>(ds.round);
   const [design, setDesign] = useState<Design>(ds.design);
-  const [idCol, setIdCol] = useState<string | null>(ds.id_column);
+  const [idCols, setIdCols] = useState<string[]>(idColumnsOf(ds));
   const save = async () => {
-    if (await run("dataset.update", { id: ds.id, name, round, design, id_column: idCol })) onClose();
+    if (await run("dataset.update", { id: ds.id, name, round, period, design, id_columns: idCols })) onClose();
   };
   return (
     <Panel
@@ -552,12 +637,32 @@ function SettingsPanel({ ds, onClose }: { ds: Dataset; onClose: () => void }) {
           ))}
         </div>
       </div>
+      {(snap?.periods.length ?? 0) > 0 && (
+        <Field label={t("data.period")} hint={t("data.periodHint")}>
+          {(id) => (
+            <select
+              id={id}
+              className="input"
+              value={period}
+              onChange={(e) => setPeriod(e.target.value)}
+              data-testid="dataset-period"
+            >
+              <option value="">{t("data.periodNone")}</option>
+              {snap!.periods.map((p) => (
+                <option key={p.id} value={p.code}>
+                  {periodLabel(p, lang)}
+                </option>
+              ))}
+            </select>
+          )}
+        </Field>
+      )}
       <DesignFields
         columns={allColumns(ds).map((c) => c.name)}
         design={design}
         onChange={setDesign}
-        idCol={idCol}
-        onIdCol={setIdCol}
+        idCols={idCols}
+        onIdCols={setIdCols}
       />
     </Panel>
   );
@@ -715,7 +820,7 @@ function RulePanel({ ds, onClose }: { ds: Dataset; onClose: () => void }) {
   const [toMissing, setToMissing] = useState(true);
   const [min, setMin] = useState("");
   const [max, setMax] = useState("");
-  const [dupCols, setDupCols] = useState<string[]>(ds.id_column ? [ds.id_column] : []);
+  const [dupCols, setDupCols] = useState<string[]>(idColumnsOf(ds));
   const [note, setNote] = useState("");
   const [values, setValues] = useState<{ value: string | null; n: number }[]>([]);
   const [stats, setStats] = useState<{ min: number; max: number } | null>(null);

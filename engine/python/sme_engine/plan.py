@@ -6,7 +6,7 @@
 One row per indicator, in framework order: result, definition, calculation in
 words, unit, breakdown, data source and collection method, frequency, who is
 responsible, baseline, target and its date, current value and status. A second
-sheet holds the results framework. This is the table donors ask for in a
+sheet holds the targets by reporting period, a third the intervention logic. This is the table donors ask for in a
 monitoring and evaluation plan; it stays editable in Excel.
 """
 
@@ -17,13 +17,16 @@ from typing import Any
 
 import xlsxwriter
 
-from . import frameworks
+from . import frameworks, indicators
 from .report import Fmt, T
 
 P = {
     "fr": {
         "sheet": "Plan de suivi",
-        "sheet_fw": "Cadre de résultats",
+        "sheet_fw": "Logique d'intervention",
+        "sheet_targets": "Cibles par période",
+        "targets_cols": ["Code", "Indicateur", "Unité", "Référence"],
+        "total": "Fin de projet",
         "title": "Plan de suivi des indicateurs",
         "cols": [
             "Code",
@@ -46,7 +49,18 @@ P = {
             "Statut",
         ],
         "fw_cols": ["Code", "Niveau", "Intitulé", "Description", "Hypothèses et risques", "Indicateurs"],
-        "units": {"percent": "Pourcentage", "mean": "Moyenne", "count": "Effectif", "ratio": "Ratio"},
+        "units": {
+            "percent": "Pourcentage",
+            "mean": "Moyenne",
+            "count": "Effectif",
+            "ratio": "Ratio",
+            "rate": "Taux",
+            "median": "Médiane",
+            "score": "Score ou indice",
+            "milestone": "Jalon",
+            "scale": "Échelle",
+            "custom": "Type personnalisé",
+        },
         "freq": {
             "": "",
             "monthly": "Mensuelle",
@@ -61,19 +75,32 @@ P = {
         "mean": "Moyenne de {col}",
         "count_rows": "Nombre d'observations où {cond} (pondéré : effectif estimé dans la population)",
         "count_sum": "Somme de {col}",
+        "custom": "{name} : {formula}, où {parts}",
+        "custom_count": "{letter} ({label}) = nombre d'observations où {cond}",
+        "custom_count_all": "{letter} ({label}) = nombre d'observations",
+        "custom_sum": "{letter} ({label}) = somme de {col}",
+        "custom_sum_if": "{letter} ({label}) = somme de {col} là où {cond}",
         "ratio": "Somme de {num} / somme de {den}",
         "ratio_k": "Somme de {num} / somme de {den}, multipliée par {k}",
         "cond": "{col} vaut {values}",
         "and": " et ",
         "or": " ou ",
         "incomplete": "Règle de calcul à compléter",
-        "routine": "Suivi de routine : valeurs relevées par période, {how}",
-        "how": {"sum": "cumulées", "last": "dernière valeur", "mean": "moyenne des périodes"},
+        "routine": "Saisie périodique : valeurs reçues par période, {how}",
+        "how": {
+            "sum": "cumulées",
+            "last": "dernière valeur",
+            "mean": "moyenne des périodes",
+            "max": "valeur la plus haute",
+        },
         "generated": "Généré le {date} avec SuiviEvalLab",
     },
     "en": {
         "sheet": "Monitoring plan",
-        "sheet_fw": "Results framework",
+        "sheet_fw": "Intervention logic",
+        "sheet_targets": "Targets by period",
+        "targets_cols": ["Code", "Indicator", "Unit", "Baseline"],
+        "total": "End of project",
         "title": "Indicator monitoring plan",
         "cols": [
             "Code",
@@ -96,7 +123,18 @@ P = {
             "Status",
         ],
         "fw_cols": ["Code", "Level", "Title", "Description", "Assumptions and risks", "Indicators"],
-        "units": {"percent": "Percentage", "mean": "Mean", "count": "Count", "ratio": "Ratio"},
+        "units": {
+            "percent": "Percentage",
+            "mean": "Mean",
+            "count": "Count",
+            "ratio": "Ratio",
+            "rate": "Rate",
+            "median": "Median",
+            "score": "Score or index",
+            "milestone": "Milestone",
+            "scale": "Scale",
+            "custom": "Custom type",
+        },
         "freq": {
             "": "",
             "monthly": "Monthly",
@@ -111,23 +149,58 @@ P = {
         "mean": "Mean of {col}",
         "count_rows": "Number of observations where {cond} (weighted: estimated number in the population)",
         "count_sum": "Sum of {col}",
+        "custom": "{name}: {formula}, where {parts}",
+        "custom_count": "{letter} ({label}) = number of observations where {cond}",
+        "custom_count_all": "{letter} ({label}) = number of observations",
+        "custom_sum": "{letter} ({label}) = sum of {col}",
+        "custom_sum_if": "{letter} ({label}) = sum of {col} where {cond}",
         "ratio": "Sum of {num} / sum of {den}",
         "ratio_k": "Sum of {num} / sum of {den}, times {k}",
         "cond": "{col} is {values}",
         "and": " and ",
         "or": " or ",
         "incomplete": "Calculation rule to complete",
-        "routine": "Routine monitoring: values recorded per period, {how}",
-        "how": {"sum": "cumulative", "last": "latest value", "mean": "mean of the periods"},
+        "routine": "Periodic entry: values received per period, {how}",
+        "how": {
+            "sum": "cumulative",
+            "last": "latest value",
+            "mean": "mean of the periods",
+            "max": "highest value",
+        },
         "generated": "Generated on {date} with SuiviEvalLab",
     },
 }
 
 
+def _custom_calculation(ind: dict[str, Any], p: dict[str, Any], lang: str, label: Any) -> str:
+    """The formula of a type defined by the user and what each of its quantities means."""
+    inputs = ind.get("custom_inputs") or {}
+    if not ind.get("custom_formula") or not inputs:
+        return p["incomplete"]
+    parts = []
+    for letter in sorted(inputs):
+        b = inputs[letter]
+        base = {"letter": letter, "label": (ind.get("custom_labels") or {}).get(letter, letter)}
+        joiner = p["or"] if b.get("combine") == "any" else p["and"]
+        cond = joiner.join(
+            p["cond"].format(
+                col=f"« {label(c['column'])} »" if lang == "fr" else f'"{label(c["column"])}"',
+                values=", ".join(label(c["column"], v) for v in c["values"]),
+            )
+            for c in b.get("conditions") or []
+        )
+        if b["kind"] == "sum":
+            key = "custom_sum_if" if cond else "custom_sum"
+            parts.append(p[key].format(**base, col=label(b.get("column") or ""), cond=cond))
+        else:
+            parts.append(p["custom_count"].format(**base, cond=cond) if cond else p["custom_count_all"].format(**base))
+    return p["custom"].format(name=ind.get("custom_name") or "", formula=ind["custom_formula"], parts="; ".join(parts))
+
+
 def calculation(ind: dict[str, Any], lang: str, label: Any, f: Fmt) -> str:
     """The calculation rule of an indicator, in words, with readable labels."""
     p = P[lang]
-    if ind.get("source_type") == "routine":
+    if ind.get("source_type") in indicators.ENTRY_SOURCES:
         return p["routine"].format(how=p["how"][ind.get("aggregation") or "sum"])
     conds = ind.get("conditions") or (
         [{"column": ind["column"], "values": ind.get("success_values") or []}] if ind.get("column") else []
@@ -141,6 +214,8 @@ def calculation(ind: dict[str, Any], lang: str, label: Any, f: Fmt) -> str:
         for c in conds
     )
     unit = ind["unit"]
+    if unit == "custom":
+        return _custom_calculation(ind, p, lang, label)
     if unit == "percent":
         return (
             p["share_any" if ind.get("combine") == "any" and len(conds) > 1 else "share"].format(cond=cond)
@@ -169,6 +244,7 @@ def generate(svc: Any, path: Path, lang: str) -> dict[str, Any]:
     nodes = {n["id"]: n for n in snap["framework"]}
     model = snap["project"]["framework_model"]
     summary = {r["indicator_id"]: r for r in svc.overview()["rows"]}
+    dis_names = {d["key"]: d["name_en" if lang == "en" else "name_fr"] for d in snap["disaggregations"]}
     if path.suffix.lower() != ".xlsx":
         path = path.with_suffix(".xlsx")
 
@@ -211,7 +287,10 @@ def generate(svc: Any, path: Path, lang: str) -> dict[str, Any]:
         node = nodes.get(ind["node_id"], {})
         s = summary.get(ind["id"], {})
         unit = ind["unit"]
-        by = [label(c) for c in (ind.get("disaggregation"), ind.get("disaggregation2")) if c]
+        if ind.get("breakdowns"):
+            by = [dis_names.get(k, k) for k in ind["breakdowns"]]
+        else:
+            by = [label(c) for c in (ind.get("disaggregation"), ind.get("disaggregation2")) if c]
         status = s.get("status", "unknown")
         values = [
             node.get("code") or "",
@@ -220,7 +299,8 @@ def generate(svc: Any, path: Path, lang: str) -> dict[str, Any]:
             ind["name"],
             ind.get("definition") or "",
             calculation(ind, lang, label, f),
-            p["units"][unit] + (f" ({ind['unit_label']})" if ind.get("unit_label") else ""),
+            (ind.get("custom_name") or p["units"][unit] if unit == "custom" else p["units"][unit])
+            + (f" ({ind['unit_label']})" if ind.get("unit_label") else ""),
             " × ".join(by),
             ind.get("source") or "",
             ind.get("method") or "",
@@ -236,6 +316,33 @@ def generate(svc: Any, path: Path, lang: str) -> dict[str, Any]:
         ws.write(row, len(values), t["status"][status], st[status])
         row += 1
     ws.autofilter(3, 0, max(row - 1, 3), len(p["cols"]) - 1)
+
+    # Targets by reporting period: one column per period of the calendar.
+    periods = snap["periods"]
+    tw = wb.add_worksheet(p["sheet_targets"])
+    cols = [*p["targets_cols"], *(x["label_en" if lang == "en" else "label_fr"] for x in periods), p["total"]]
+    for i, w in enumerate([8, 40, 12, 11]):
+        tw.set_column(i, i, w)
+    tw.set_column(4, len(cols), 11)
+    tw.write_row(0, 0, cols, head)
+    tw.freeze_panes(1, 2)
+    tw.set_landscape()
+    tw.set_paper(9)
+    tw.fit_to_pages(1, 0)
+    for i, ind in enumerate(snap["indicators"], start=1):
+        node = nodes.get(ind["node_id"], {})
+        by_period = {x["period"]: x["value"] for x in snap["targets"].get(ind["id"], [])}
+        unit = ind["unit"]
+        base = summary.get(ind["id"], {}).get("baseline")
+        row_values = [
+            node.get("code") or "",
+            ind["name"],
+            (ind.get("custom_name") or p["units"][unit] if unit == "custom" else p["units"][unit]),
+            f.value(base, unit) if base is not None else "",
+            *(f.value(by_period[x["code"]], unit) if x["code"] in by_period else "" for x in periods),
+            f.value(ind["target"], unit) if ind.get("target") is not None else "",
+        ]
+        tw.write_row(i, 0, row_values, cell)
 
     fw = wb.add_worksheet(p["sheet_fw"])
     for i, w in enumerate([8, 18, 46, 40, 36, 46]):

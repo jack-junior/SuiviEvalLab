@@ -13,6 +13,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import math
 from pathlib import Path
 from typing import Any
 
@@ -21,20 +22,28 @@ import polars as pl
 from . import (
     __version__,
     analyses,
+    attachments,
     cleaning,
     cleaning_free,
     cleaning_more,
+    connectors_rpc,
+    custom_types,
     datasets,
     formula,
     frameworks,
     indicators,
     merge,
+    places,
+    project_setup,
     quality,
     r_user,
+    reception,
+    reception_rpc,
+    registers_rpc,
     report_content,
-    routine,
     rscript,
     stattests,
+    team_rpc,
     trust,
     xlsform,
 )
@@ -116,6 +125,12 @@ class Service:
             ],
             "untrusted_scripts": self.untrusted_scripts(ds_list),
             "report_content": report_content.load(p),
+            **project_setup.state(p),
+            **reception_rpc.state(p),
+            **registers_rpc.state(p),
+            "team": team_rpc.team_state(p),
+            "attachments": attachments.counts(p),
+            "connections": p.records("connection"),
         }
 
     def untrusted_scripts(self, ds_list: list[dict[str, Any]] | None = None) -> list[dict[str, Any]]:
@@ -190,7 +205,9 @@ class Service:
         source = self.merged(spec)[0] if spec.get("merge") or spec.get("stack") else None
         trusted = [trust.is_trusted(r["code"]) for r in rules if r["kind"] == "r_script"]
         signature = hashlib.sha256(
-            json.dumps([spec["na_values"], rules, source, trusted], sort_keys=True, ensure_ascii=False).encode()
+            json.dumps(
+                [dataset_id, spec["na_values"], rules, source, trusted], sort_keys=True, ensure_ascii=False
+            ).encode()
         ).hexdigest()
         cached = self._clean.get(dataset_id)
         if cached and cached[0] == signature:
@@ -266,11 +283,16 @@ class Service:
             spec["design"] = datasets.validate_design(params["design"], names)
         if "attribution" in params:
             spec["attribution"] = _text(params, "attribution", required=False, max_len=500)
-        if "id_column" in params:
-            col = params["id_column"] or None
-            if col is not None and col not in names:
-                raise _err(f"Unknown column: {col}", "column_not_found")
-            spec["id_column"] = col
+        if "period" in params:
+            # The reporting period of the collection: its estimates enter the tracking table there.
+            code = params["period"] or ""
+            if code and code not in {x["code"] for x in self.project.records("period")}:
+                raise _err("Unknown period", "period_not_found")
+            spec["period"] = code
+        if "id_columns" in params or "id_column" in params:
+            ids = datasets.validate_id_columns(params, names)
+            spec["id_columns"] = ids
+            spec["id_column"] = ids[0] if ids else None
         self.project.update_record("dataset", spec["id"], spec)
         self._results.clear()
         return self.snapshot()
@@ -387,6 +409,7 @@ class Service:
             "rows": df.height,
             "na_values": [],
             "id_column": left.get("id_column"),
+            "id_columns": datasets.id_columns(left),
             "design": datasets.validate_design(design, df.columns),
             "attribution": "; ".join(a for a in {left.get("attribution") or "", right.get("attribution") or ""} if a),
             "labels": merge.labels(left, right, names),
@@ -425,6 +448,7 @@ class Service:
             "rows": df.height,
             "na_values": [],
             "id_column": first.get("id_column"),
+            "id_columns": datasets.id_columns(first),
             "design": datasets.validate_design(first.get("design") or {}, df.columns),
             "attribution": "; ".join(sorted({s.get("attribution") or "" for s in specs} - {""})),
             "labels": labels,
@@ -620,6 +644,14 @@ class Service:
 
     def save_indicator(self, params: dict[str, Any]) -> dict[str, Any]:
         spec = indicators.validate(params.get("indicator") or {})
+        if spec["unit"] == "custom":
+            kind = custom_types.get(self.project, spec["custom_type"])
+            if kind is None:
+                raise _err("Choose a type", "custom_type_required")
+            spec.update(custom_types.describe(kind))
+            spec["custom_inputs"] = custom_types.clean_inputs(spec["custom_inputs"], kind, indicators._conditions)
+            used = custom_types.columns_used(spec["custom_inputs"])
+            spec["column"] = used[0] if used else None
         if params.get("id"):
             current = self.project.record("indicator", params["id"])
             self.project.update_record("indicator", current["id"], spec)
@@ -658,6 +690,8 @@ class Service:
             if unit == "percent" and ind.get("column")
             else []
         )
+        if unit == "custom":
+            return self._prepare_custom(ind, df, design)
         groups = [c for c in (ind.get("disaggregation"), ind.get("disaggregation2")) if c] if by else []
         needed = [
             *(c["column"] for c in conds),
@@ -672,7 +706,7 @@ class Service:
         needed = [c for c in dict.fromkeys(needed) if c]
         if any(c not in df.columns for c in needed):
             return None
-        table = df.select(needed)
+        table = datasets.apply_weight_type(df.select(needed), design)
         args: dict[str, Any] = {
             "weights": design.get("weights"),
             "strata": design.get("strata") or None,
@@ -730,6 +764,40 @@ class Service:
             args["y_code"] = y_code
         return table, args
 
+    def _prepare_custom(
+        self, ind: dict[str, Any], df: pl.DataFrame, design: dict[str, Any]
+    ) -> tuple[pl.DataFrame, dict[str, Any]] | None:
+        """The quantities of a type defined by the user, one numeric column each, and the R arguments."""
+        kind = custom_types.get(self.project, ind.get("custom_type"))
+        if kind is None:
+            raise _err("The type of this indicator was deleted", "custom_type_missing")
+        inputs = ind.get("custom_inputs") or {}
+        needed = [
+            *custom_types.columns_used(inputs),
+            design.get("weights"),
+            design.get("cluster"),
+            *(design.get("strata") or []),
+        ]
+        needed = [c for c in dict.fromkeys(needed) if c]
+        if any(c not in df.columns for c in needed):
+            return None
+        cols = [c for c in [design.get("weights"), design.get("cluster"), *(design.get("strata") or [])] if c]
+        table = df.select(list(dict.fromkeys([*custom_types.columns_used(inputs), *cols])))
+        table = table.with_columns(custom_types.quantity_columns(inputs))
+        table = datasets.apply_weight_type(table, design)
+        args = {
+            "type": "custom",
+            "vars": [f".{v}" for v in kind["uses"]],
+            "expr": kind["r_expr"],
+            "interval": kind["interval"],
+            "weights": design.get("weights"),
+            "strata": design.get("strata") or None,
+            "cluster": design.get("cluster"),
+            "level": 0.95,
+            "y_code": custom_types.r_lines({k: inputs[k] for k in kind["uses"] if k in inputs}, self._r_quote),
+        }
+        return table, args
+
     @staticmethod
     def _scale(res: dict[str, Any], k: float) -> dict[str, Any]:
         """Multiply a result by k (ratio per 100 or per 1,000)."""
@@ -769,7 +837,60 @@ class Service:
                 return {"error_key": "r_error", "detail": str(exc), "dataset_id": ds["id"]}
         return {**self._scale(self._results[key], ind.get("multiplier") or 1.0), "dataset_id": ds["id"]}
 
+    def _compare_custom(self, ind: dict[str, Any], a: dict[str, Any], b: dict[str, Any]) -> dict[str, Any] | None:
+        """Difference of two estimates of a type defined by the user, tested with their standard errors.
+
+        The two collections are independent samples, so the standard error of the difference is the square
+        root of the sum of the squared standard errors, and the test is a z test.
+        """
+        ra, rb = self.estimate(ind, a, by=False), self.estimate(ind, b, by=False)
+        if ra is None or rb is None:
+            return None
+        for r in (ra, rb):
+            if r.get("error_key"):
+                return {"error_key": r["error_key"], "detail": r.get("detail")}
+        ea, eb = ra.get("estimate"), rb.get("estimate")
+        if ea is None or eb is None:
+            return {"error_key": "no_estimate"}
+        level = 0.95
+        out: dict[str, Any] = {
+            "a": ra,
+            "b": rb,
+            "a_id": a["id"],
+            "b_id": b["id"],
+            "difference": eb - ea,
+            "level": level,
+            "effect_size": None,
+            "effect_key": "none",
+            "ci_low": None,
+            "ci_high": None,
+            "se": None,
+            "statistic": None,
+            "p_value": None,
+            "test_key": "descriptive",
+        }
+        sea, seb = ra.get("se"), rb.get("se")
+        if sea is not None and seb is not None and (sea or seb):
+            se = math.sqrt(sea**2 + seb**2)
+            z = (eb - ea) / se
+            out.update(
+                {
+                    "se": se,
+                    "statistic": z,
+                    "p_value": math.erfc(abs(z) / math.sqrt(2)),
+                    "ci_low": (eb - ea) - 1.959964 * se,
+                    "ci_high": (eb - ea) + 1.959964 * se,
+                    "test_key": "z_custom",
+                }
+            )
+        return out
+
     def compare(self, ind: dict[str, Any], a: dict[str, Any], b: dict[str, Any]) -> dict[str, Any] | None:
+        if ind["unit"] == "custom":
+            try:
+                return self._compare_custom(ind, a, b)
+            except RpcError as exc:
+                return {"error_key": "dataset_error", "detail": str(exc)}
         pa_, pb_ = self._prepare(ind, a, False), self._prepare(ind, b, False)
         if pa_ is None or pb_ is None:
             return None
@@ -807,31 +928,14 @@ class Service:
         w = df[col].cast(pl.Float64, strict=False).drop_nulls()
         return float(w.mean()) if w.len() and w.mean() and w.mean() > 0 else None  # type: ignore[operator]
 
-    def routine_values(self, indicator_id: str) -> list[dict[str, Any]]:
-        recs = self.project.records("routine_value", indicator_id)
-        return [{k: v for k, v in r.items() if k not in ("id", "indicator_id")} for r in recs]
-
-    def save_routine(self, params: dict[str, Any]) -> dict[str, Any]:
-        """Replace all the period values of a routine indicator (the grid is saved as a whole)."""
-        ind = self.project.record("indicator", params.get("indicator_id"))
-        if ind.get("source_type") != "routine":
-            raise _err("This indicator is computed from survey data", "routine_not_routine")
-        rows = routine.validate_values(params.get("values"), ind.get("categories") or [], ind["unit"] == "percent")
-        with self.project.conn:
-            self.project.conn.execute("DELETE FROM routine_value WHERE indicator_id = ?", (ind["id"],))
-        for row in rows:
-            self.project.insert_record("routine_value", row, scope=ind["id"])
-        self._results.clear()
-        return {**self.snapshot(), "analysis": self.indicator_analysis(ind["id"]), "saved": len(rows)}
-
     def indicator_analysis(self, indicator_id: Any) -> dict[str, Any]:
         ind = self.project.record("indicator", indicator_id)
-        if ind.get("source_type") == "routine":
+        if ind.get("source_type") in indicators.ENTRY_SOURCES:
             return {
                 "indicator": ind,
                 "rounds": [],
                 "comparison": None,
-                **routine.analyse(ind, self.routine_values(ind["id"])),
+                **reception.compat(reception.View(self.project), ind),
             }
         rounds = []
         for ds in self._ordered_datasets():
@@ -847,6 +951,127 @@ class Service:
             b = self.dataset_spec(later[-1]["dataset_id"])
             comparison = self.compare(ind, a, b)
         return {"indicator": ind, "rounds": rounds, "comparison": comparison, **self._summary(ind, usable)}
+
+    def compare_rounds(self, params: dict[str, Any]) -> dict[str, Any]:
+        """Every indicator computed from imported data, compared between two collections of the project.
+
+        The first dataset is the earlier one (for example the baseline); the difference is second minus first.
+        An indicator that cannot be computed in one of them is listed with the reason, not dropped.
+        """
+        a, b = self.dataset_spec(params.get("a")), self.dataset_spec(params.get("b"))
+        if a["id"] == b["id"]:
+            raise _err("Choose two different datasets", "compare_same_dataset")
+        nodes = {n["id"]: n for n in self.project.framework()}
+        items = []
+        for ind in self.project.records("indicator"):
+            if ind.get("source_type") in indicators.ENTRY_SOURCES:
+                continue
+            node = nodes.get(ind.get("node_id")) or {}
+            item: dict[str, Any] = {
+                "indicator_id": ind["id"],
+                "name": ind["name"],
+                "unit": ind["unit"],
+                "direction": ind.get("direction", "increase"),
+                "code": node.get("code"),
+                "comparison": None,
+                "error_key": None,
+            }
+            if not indicators.ready(ind):
+                item["error_key"] = "indicator_incomplete"
+            else:
+                try:
+                    comp = self.compare(ind, a, b)
+                except RpcError as exc:  # a merged dataset whose sources no longer join
+                    comp = {"error_key": "dataset_error", "detail": str(exc)}
+                if comp is None:
+                    item["error_key"] = "column_missing"
+                elif comp.get("error_key"):
+                    item["error_key"] = comp["error_key"]
+                else:
+                    item["comparison"] = comp
+            items.append(item)
+        brief = lambda d: {"id": d["id"], "name": d["name"], "round": d["round"], "rows": d.get("rows")}  # noqa: E731
+        return {"a": brief(a), "b": brief(b), "items": items}
+
+    def survey_track(self, params: dict[str, Any]) -> list[dict[str, Any]]:
+        """Rows of the tracking table for indicators computed from survey data: each
+        estimate counts for the reporting period its collection is placed in."""
+        from . import monitoring
+
+        view = reception.View(self.project)
+        periods = view.periods
+        if not periods:
+            return []
+        day = params.get("today") or reception.today()
+        upto = monitoring.selected_period(periods, params.get("period"), day)
+        period_of = {d["id"]: d.get("period") or "" for d in self.project.records("dataset")}
+        rows = []
+        for ind in self.ordered_indicators():
+            if ind.get("source_type") in indicators.ENTRY_SOURCES:
+                continue
+            an = self.indicator_analysis(ind["id"])
+            usable = [r for r in an["rounds"] if "error_key" not in r["result"]]
+            by_period: dict[str, dict[str, Any]] = {}
+            for r in usable:
+                code = period_of.get(r["dataset_id"])
+                if code:
+                    by_period[code] = r
+            targets = view.targets.get(ind["id"], {})
+            base = an.get("baseline")
+            series = []
+            last = None
+            for i, p in enumerate(periods):
+                r = by_period.get(p["code"])
+                if r is not None:
+                    last = r
+                spec = {**ind, "baseline_manual": base, "aggregation": "last"}
+                t_now, interp = monitoring.target_to_date(
+                    spec, periods, i, targets, view.profile.get("start"), view.profile.get("end")
+                )
+                value = last["result"]["estimate"] if last else None
+                series.append(
+                    {
+                        "period": p["code"],
+                        "value": r["result"]["estimate"] if r else None,
+                        "numerator": None,
+                        "denominator": None,
+                        "reason": None,
+                        "provisional": False,
+                        "target": targets.get(p["code"]),
+                        "to_date": value,
+                        "target_to_date": t_now,
+                        "interpolated": interp,
+                        "rate_to_date": monitoring.rate(spec, value, t_now),
+                        "status": monitoring.status(spec, value, t_now, p["end"] < day),
+                        "trend": None,
+                        "ci": [r["result"].get("ci_low"), r["result"].get("ci_high")] if r else None,
+                        "round": r["round"] if r else None,
+                    }
+                )
+            sel = series[upto]
+            rows.append(
+                {
+                    "indicator_id": ind["id"],
+                    "kind": "survey",
+                    "mode": "last",
+                    "baseline": base,
+                    "target": ind.get("target"),
+                    "period": sel["period"],
+                    "value_period": sel["value"],
+                    "target_period": sel["target"],
+                    "rate_period": None,
+                    "to_date": sel["to_date"],
+                    "target_to_date": sel["target_to_date"],
+                    "interpolated": sel["interpolated"],
+                    "rate_to_date": sel["rate_to_date"],
+                    "status": sel["status"],
+                    "trend": None,
+                    "provisional": False,
+                    "reason": "survey_undated" if usable and not by_period else None,
+                    "series": series,
+                }
+            )
+        return rows
 
     def _summary(self, ind: dict[str, Any], usable: list[dict[str, Any]]) -> dict[str, Any]:
         base = next((r for r in usable if r["round"] == "baseline"), None)
@@ -890,9 +1115,10 @@ class Service:
     def overview(self) -> dict[str, Any]:
         rows = []
         ordered = self._ordered_datasets()
+        view = reception.View(self.project)
         for ind in self.ordered_indicators():
-            if ind.get("source_type") == "routine":
-                an = routine.analyse(ind, self.routine_values(ind["id"]))
+            if ind.get("source_type") in indicators.ENTRY_SOURCES:
+                an = reception.compat(view, ind)
                 keys = ("baseline", "baseline_source", "current", "current_round", "target", "achievement", "status")
                 rows.append({"indicator_id": ind["id"], "node_id": ind["node_id"], **{k: an[k] for k in keys}})
                 continue
@@ -919,6 +1145,14 @@ def register(server: Server, workspace: Workspace, bridge: RBridge) -> Service:
         name = _text(params, "name", max_len=200)
         model = frameworks.validate(params["model"]) if params.get("model") else None
         opened(Project.create(path, name, model))
+        if isinstance(params.get("profile"), dict):
+            project_setup.apply_profile(svc.project, params["profile"])
+            if svc.project.records("period") == [] and params["profile"].get("start") and params["profile"].get("end"):
+                project_setup.generate_periods(svc.project)
+        for key in params.get("disaggregations") or []:
+            svc.project.insert_record(
+                "disaggregation", places.validate_disaggregation({"preset": key}, svc.project.records("disaggregation"))
+            )
         if params.get("example") is True:
             from .example import fill_example
 
@@ -927,7 +1161,8 @@ def register(server: Server, workspace: Workspace, bridge: RBridge) -> Service:
 
     @server.method("project.open")
     def open_(params: dict[str, Any]) -> dict[str, Any]:
-        return opened(Project.open(_text(params, "path", max_len=4000)))
+        password = params.get("password") if isinstance(params.get("password"), str) else None
+        return opened(Project.open(_text(params, "path", max_len=4000), password))
 
     @server.method("project.backups")
     def backups_list(params: dict[str, Any]) -> dict[str, Any]:
@@ -1036,25 +1271,6 @@ def register(server: Server, workspace: Workspace, bridge: RBridge) -> Service:
             _text(params, "assumptions", required=False) if "assumptions" in params else None,
         )
         return svc.snapshot()
-
-    @server.method("routine.get")
-    def routine_get(params: dict[str, Any]) -> dict[str, Any]:
-        return svc.indicator_analysis(params.get("indicator_id"))
-
-    @server.method("routine.save")
-    def routine_save(params: dict[str, Any]) -> dict[str, Any]:
-        return svc.save_routine(params)
-
-    @server.method("routine.parse")
-    def routine_parse(params: dict[str, Any]) -> dict[str, Any]:
-        """Rows pasted from Excel, read but not saved: the grid shows them for checking first."""
-        ind = svc.project.record("indicator", params.get("indicator_id"))
-        text = params.get("text")
-        if not isinstance(text, str) or len(text) > 200_000:
-            raise _err("Nothing to read", "routine_invalid")
-        cats = ind.get("categories") or []
-        rows = routine.validate_values(routine.parse_paste(text, cats), cats, ind["unit"] == "percent")
-        return {"values": rows}
 
     @server.method("framework.models")
     def fw_models(_: dict[str, Any]) -> dict[str, Any]:
@@ -1249,6 +1465,10 @@ def register(server: Server, workspace: Workspace, bridge: RBridge) -> Service:
     def an_indicator(params: dict[str, Any]) -> dict[str, Any]:
         return svc.indicator_analysis(params.get("id"))
 
+    @server.method("analysis.compare_rounds")
+    def an_compare_rounds(params: dict[str, Any]) -> dict[str, Any]:
+        return svc.compare_rounds(params)
+
     @server.method("test.run")
     def test_run(params: dict[str, Any]) -> dict[str, Any]:
         """Run a test without saving it; the conclusion comes in both languages."""
@@ -1339,4 +1559,11 @@ def register(server: Server, workspace: Workspace, bridge: RBridge) -> Service:
         svc.project.set_meta("report_template_name", None)
         return svc.snapshot()
 
+    project_setup.register_setup(server, svc)
+    reception_rpc.register_reception(server, svc)
+    reception_rpc.register_agenda(server, svc)
+    reception_rpc.register_canevas(server, svc)
+    connectors_rpc.register_connectors(server, svc)
+    registers_rpc.register_registers(server, svc)
+    team_rpc.register_team(server, svc)
     return svc
