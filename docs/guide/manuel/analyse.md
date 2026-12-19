@@ -8,6 +8,10 @@ L'écran Analyse présente, indicateur par indicateur, les valeurs calculées pa
 
 *Figure 29. Analyse : valeurs par collecte, intervalles de confiance et cible.*
 
+### Comparer deux collectes
+
+L'écran **Comparer** (menu Enquêtes et évaluations) met deux collectes côte à côte, par exemple la référence et le mi-parcours. Importer une nouvelle collecte n'écrase jamais la précédente : chaque fichier reste un jeu de données à part, avec sa collecte. Choisissez les deux collectes ; tous les indicateurs calculés à partir de données importées sont comparés, avec la différence (seconde moins première), son intervalle de confiance, le test et une lecture en mots tenant compte du sens souhaité de l'indicateur. Un indicateur qui ne peut pas être calculé dans l'une des collectes est listé avec la raison.
+
 ### Onglet Résultats
 
 - **Quatre chiffres** : référence (avec son origine : calculée sur les données ou saisie à la main), valeur actuelle (avec la collecte), cible (avec le taux de réalisation) et statut.
@@ -57,6 +61,7 @@ La méthode d'estimation et le test de comparaison, en une phrase chacun, puis l
 | Effectif, avec plan | `svytotal` (nombre estimé dans la population) | Différence, erreur type combinée, test z |
 | Effectif, échantillon simple | Comptage observé | Description, sans test |
 | Ratio | `svyratio`, méthode delta | Différence, erreur type combinée, test z |
+| Type personnalisé | Totaux pondérés puis formule, `svycontrast` (méthode delta) | Différence, erreur type combinée, test z |
 
 ### Indicateurs de suivi de routine
 

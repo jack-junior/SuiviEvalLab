@@ -28,7 +28,7 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
-from . import r_user, trust
+from . import datasets, r_user, trust
 from .rpc import INVALID_PARAMS, RpcError
 
 GROUP_WORDS = ("treated", "comparison", "before", "after")
@@ -158,7 +158,9 @@ def run(svc: Any, spec: dict[str, Any], lang: str) -> dict[str, Any]:
         key = svc._cache_key("analysis", spec, sig, design)
         if key not in svc._results:
             try:
-                svc._results[key] = {"script_result": r_user.run_analysis(df, spec["code"], design)}
+                svc._results[key] = {
+                    "script_result": r_user.run_analysis(datasets.apply_weight_type(df, design), spec["code"], design)
+                }
             except RpcError as exc:
                 return {"error": "r_script_failed", "message": str(exc)}
         return svc._results[key]
@@ -168,7 +170,7 @@ def run(svc: Any, spec: dict[str, Any], lang: str) -> dict[str, Any]:
     key = svc._cache_key("analysis", spec, sig, design, lang)
     if key in svc._results:
         return svc._results[key]
-    table = df.select(list(dict.fromkeys([*used_columns(spec), *design_cols])))
+    table = datasets.apply_weight_type(df.select(list(dict.fromkeys([*used_columns(spec), *design_cols]))), design)
     path = svc.bridge.write_table(table, f"a_{key[:16]}")
     out_dir = Path(tempfile.mkdtemp(prefix="sme-an-", dir=svc.bridge.workdir))
     options = {k: v for k, v in spec.items() if k not in ("title", "note", "in_report", "dataset_id", "level", "type")}

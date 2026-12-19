@@ -4,7 +4,7 @@
 
 | Terme | Définition |
 |---|---|
-| **Cadre de résultats** | La chaîne logique du projet : impact, effets, extrants, activités. Équivalent du cadre logique |
+| **Logique d'intervention** | L'enchaînement logique du projet : impact, effets, extrants, activités. Aussi appelée cadre logique |
 | **Collecte** | Une enquête ou une série de données à un moment du projet : référence, mi-parcours, fin de projet, suivi |
 | **Référence** | La valeur de l'indicateur au début du projet (*baseline*) |
 | **Cible** | La valeur que le projet vise pour l'indicateur |

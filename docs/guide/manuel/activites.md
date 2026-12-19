@@ -4,7 +4,7 @@ L'écran **Activités et budget** suit le plan de travail du projet et son exéc
 
 ## Le plan de travail
 
-Une activité est rattachée à un résultat de la chaîne. Elle a des dates prévues et réelles, un statut (non commencée, en cours, terminée, reportée, annulée), un avancement en pourcentage, un responsable, des lieux, un partenaire et, si besoin, des jalons. Une activité peut avoir des **sous-activités** sur un niveau : son avancement est alors celui de ses sous-activités, pondéré par leur durée prévue. L'avancement physique du projet pondère de même chaque activité par sa durée.
+Une activité est rattachée à un résultat de la logique d'intervention. Elle a des dates prévues et réelles, un statut (non commencée, en cours, terminée, reportée, annulée), un avancement en pourcentage, un responsable, des lieux, un partenaire et, si besoin, des jalons. Une activité peut avoir des **sous-activités** sur un niveau : son avancement est alors celui de ses sous-activités, pondéré par leur durée prévue. L'avancement physique du projet pondère de même chaque activité par sa durée.
 
 Le bouton **« Ajouter les activités de S&E du plan »** crée en un clic les activités du suivi-évaluation lui-même, tirées du calendrier et du plan de suivi : collectes, revues de qualité des données, rapports. Les filtres distinguent les activités du projet et celles du S&E.
 

@@ -31,13 +31,13 @@ L'ordre des indicateurs est celui de la vue d'ensemble, de l'analyse et du rappo
 | **Type** | Pourcentage, Moyenne, Effectif ou Ratio (voir ci-dessous) |
 | **Sens souhaité** | Hausse ou Baisse : sert au statut et au taux de réalisation |
 
-### Source : enquête ou suivi de routine
+### Source : autre source de données ou suivi de routine
 
 Le premier choix de la fiche est la **source** des valeurs :
 
 | Source | Quand l'utiliser | D'où viennent les valeurs |
 |---|---|---|
-| **Enquête** | Indicateurs d'effet et d'impact mesurés auprès d'un échantillon | Calculées à partir des jeux de données importés, avec intervalle de confiance |
+| **Autre source de données** | Indicateurs d'effet et d'impact mesurés auprès d'un échantillon | Calculées à partir des jeux de données importés, avec intervalle de confiance |
 | **Suivi de routine** | Indicateurs d'extrant et d'activité tenus dans les registres, listes de présence ou rapports mensuels | Saisies période par période, ou collées depuis Excel, dans l'écran Analyse |
 
 Un indicateur de suivi de routine n'a pas de règle de calcul sur les données. La fiche demande à la place :
@@ -59,6 +59,25 @@ La saisie des valeurs est décrite au chapitre [Analyse et tests](analyse.md).
 | **Moyenne** | Moyenne d'une colonne numérique | Nombre moyen d'enfants par ménage |
 | **Effectif** | Nombre d'observations qui remplissent les conditions, ou somme d'une colonne. Avec des poids d'extrapolation, c'est un nombre estimé dans la population | Nombre de ménages ayant retiré un enfant de l'école |
 | **Ratio** | Somme d'une colonne divisée par la somme d'une autre, exprimé tel quel, pour 100 ou pour 1 000 | Nombre d'enfants scolarisés pour 100 enfants en âge de l'être |
+
+### Types personnalisés
+
+Quand aucun des quatre types ne convient, créez le vôtre : bouton **« Types personnalisés »** de l'écran Indicateurs, ou **« Créer un type personnalisé »** dans la règle de calcul d'un indicateur.
+
+Un type se compose de :
+
+1. un **nom** (par exemple « Risque relatif ») ;
+2. de **2 à 8 quantités**, nommées A, B, C... Chacune est un **effectif** (nombre d'observations qui remplissent des conditions) ou une **somme** (total d'une colonne numérique) ;
+3. une **formule** qui combine les quantités : `(A/B)/(C/D)`. Les opérations permises sont `+ - * / ^`, les parenthèses, `log`, `exp` et `sqrt` ;
+4. le type d'**intervalle de confiance** : linéaire, ou logarithmique pour un rapport comme un risque relatif ou un odds ratio.
+
+Les modèles « Risque relatif » et « Odds ratio » remplissent le formulaire de départ. La formule n'est jamais exécutée comme un programme : elle est lue par l'application, qui refuse tout ce qui n'est pas une opération de calcul.
+
+Dans la fiche d'un indicateur, choisissez **« Type personnalisé »** puis le type, et dites pour chaque quantité à quoi elle correspond dans vos données (colonnes et valeurs retenues, ou colonne à additionner). Une cellule vide ne remplit jamais une condition.
+
+L'estimation tient compte du plan d'enquête : les totaux pondérés de chaque quantité sont calculés, puis la formule est appliquée avec une erreur type par la méthode delta. Le rapport et le plan de suivi rappellent la formule et le sens de chaque quantité.
+
+Un type modifié met à jour ses indicateurs ; une quantité ajoutée reste à relier aux données. Un type utilisé par un indicateur ne peut pas être supprimé.
 
 ### Règle de calcul
 

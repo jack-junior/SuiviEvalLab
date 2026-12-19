@@ -1,6 +1,6 @@
 # Analyses libres
 
-L'écran Analyse suit les indicateurs du cadre de résultats, et l'assistant de tests répond à une question précise. L'écran **Analyses libres** sert à tout le reste : explorer les données, croiser deux variables, comparer des groupes, expliquer un résultat par plusieurs facteurs, mesurer l'effet d'un projet. Il fonctionne comme JASP : on choisit une analyse, on désigne ses variables, et les résultats se mettent à jour à chaque changement.
+L'écran Analyse suit les indicateurs de la logique d'intervention, et l'assistant de tests répond à une question précise. L'écran **Analyses libres** sert à tout le reste : explorer les données, croiser deux variables, comparer des groupes, expliquer un résultat par plusieurs facteurs, mesurer l'effet d'un projet. Il fonctionne comme JASP : on choisit une analyse, on désigne ses variables, et les résultats se mettent à jour à chaque changement.
 
 Toutes les analyses portent sur les **données nettoyées** et suivent le **plan d'enquête** du fichier (pondération, strates, grappes), réglé dans l'écran Données. Les calculs sont faits par R, avec le package `survey` quand le fichier a un plan d'enquête.
 

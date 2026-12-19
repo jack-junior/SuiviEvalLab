@@ -161,8 +161,9 @@ export interface FrameworkModel {
 }
 
 /** Types of indicators (specification 6.1). The last five are for values entered period by period. */
-export type Unit = "percent" | "mean" | "count" | "ratio" | "rate" | "median" | "score" | "milestone" | "scale";
-export const SURVEY_UNITS: Unit[] = ["percent", "mean", "count", "ratio"];
+export type Unit =
+  "percent" | "mean" | "count" | "ratio" | "rate" | "median" | "score" | "milestone" | "scale" | "custom";
+export const SURVEY_UNITS: Unit[] = ["percent", "mean", "count", "ratio", "custom"];
 export const ENTRY_UNITS: Unit[] = [
   "count",
   "percent",
@@ -181,6 +182,29 @@ export const isEntry = (i: { source_type?: SourceType }) =>
 export interface Condition {
   column: string;
   values: string[];
+}
+
+/** One quantity of a custom type (A, B, ...): a count of observations or a sum of a numeric column. */
+export interface CustomQuantity {
+  name: string;
+  label: string;
+  kind: "count" | "sum";
+}
+/** An indicator type defined by the user: quantities and the formula that combines them. */
+export interface IndicatorType {
+  id: string;
+  name: string;
+  description: string;
+  variables: CustomQuantity[];
+  formula: string;
+  interval: "linear" | "log";
+}
+/** What an indicator says for one quantity of its custom type. */
+export interface CustomInput {
+  kind: "count" | "sum";
+  conditions: Condition[];
+  combine: "all" | "any";
+  column: string | null;
 }
 
 export interface Indicator {
@@ -223,6 +247,12 @@ export interface Indicator {
   library_ref?: string;
   /** Keys of the project disaggregations the indicator is reported by. */
   breakdowns?: string[];
+  /** Custom type: the type used, what each quantity is bound to, and the name and formula kept for reports. */
+  custom_type?: string | null;
+  custom_inputs?: Record<string, CustomInput>;
+  custom_name?: string;
+  custom_formula?: string;
+  custom_labels?: Record<string, string>;
 }
 
 export interface ColumnInfo {
@@ -235,10 +265,21 @@ export interface ColumnInfo {
   max?: number;
 }
 
+/** How the weight column is read; only a non-default type is saved in the project. */
+export type WeightType = "sampling" | "frequency" | "normalised";
+export const WEIGHT_TYPES: WeightType[] = ["sampling", "frequency", "normalised"];
+
 export interface Design {
   weights: string | null;
   strata: string[];
   cluster: string | null;
+  weight_type?: WeightType;
+}
+
+/** The identifier columns of a dataset; older projects only have the single `id_column`. */
+export function idColumnsOf(d: { id_column: string | null; id_columns?: string[] }): string[] {
+  if (d.id_columns?.length) return d.id_columns;
+  return d.id_column ? [d.id_column] : [];
 }
 
 export type RuleKind =
@@ -431,6 +472,7 @@ export interface Dataset {
   clean_rows: number;
   na_values: string[];
   id_column: string | null;
+  id_columns?: string[];
   design: Design;
   attribution?: string;
   labels?: Labels;
@@ -509,6 +551,7 @@ export interface Snapshot {
   project: ProjectInfo;
   framework: FrameworkNode[];
   indicators: Indicator[];
+  indicator_types: IndicatorType[];
   datasets: Dataset[];
   tests: TestSpec[];
   analyses: AnalysisSpec[];
@@ -1241,6 +1284,7 @@ export interface Inspection {
   sample: (string | null)[][];
   design: Design;
   id_column: string | null;
+  id_columns: string[];
   form: { survey: string; choices: string | null } | null;
 }
 
@@ -1275,6 +1319,23 @@ export interface Comparison {
   /** "weights_scale": the two surveys' weights are not on the same scale (counts only). */
   warning?: string;
   mean_weights?: [number, number];
+}
+
+/** One indicator compared between two collections of the project. */
+export interface RoundComparisonItem {
+  indicator_id: string;
+  name: string;
+  code: string | null;
+  unit: string;
+  direction: "increase" | "decrease";
+  comparison: Comparison | null;
+  error_key: string | null;
+}
+
+export interface RoundComparison {
+  a: { id: string; name: string; round: Round; rows: number | null };
+  b: { id: string; name: string; round: Round; rows: number | null };
+  items: RoundComparisonItem[];
 }
 
 export type Status = "achieved" | "on_track" | "late" | "unknown";

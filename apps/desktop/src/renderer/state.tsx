@@ -27,6 +27,7 @@ export type View =
   | "plan"
   | "data"
   | "analysis"
+  | "compare"
   | "tests"
   | "workshop"
   | "report"

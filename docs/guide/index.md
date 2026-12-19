@@ -38,7 +38,7 @@ L'application fonctionne **sans connexion internet**. Les données restent sur l
 
 ## Le fichier projet
 
-Tout le travail d'un projet tient dans **un seul fichier** à l'extension `.sme` : le cadre de résultats, les indicateurs, une copie des données importées, le journal de nettoyage, les tests enregistrés et le modèle Word de l'organisation. Il n'y a pas de bouton « Enregistrer » : chaque modification est écrite immédiatement.
+Tout le travail d'un projet tient dans **un seul fichier** à l'extension `.sme` : la logique d'intervention, les indicateurs, une copie des données importées, le journal de nettoyage, les tests enregistrés et le modèle Word de l'organisation. Il n'y a pas de bouton « Enregistrer » : chaque modification est écrite immédiatement.
 
 Ce fichier peut être copié, sauvegardé ou envoyé à un collègue qui a l'application : il retrouvera le projet dans l'état exact où il a été laissé. Une copie automatique est faite à chaque ouverture, ce qui permet de revenir en arrière après une erreur (voir [Outils](manuel/outils.md)).
 
@@ -46,7 +46,7 @@ Ce fichier peut être copié, sauvegardé ou envoyé à un collègue qui a l'app
 
 | Version | Contenu |
 |---|---|
-| 0.1 à 0.5 | Enquêtes : cadre de résultats, indicateurs, import, nettoyage tracé, calculs par R, comparaisons, tests, analyses libres, rapport Word |
+| 0.1 à 0.5 | Enquêtes : logique d'intervention, indicateurs, import, nettoyage tracé, calculs par R, comparaisons, tests, analyses libres, rapport Word |
 | 1.0 | L'outil complet du S&E : fiche du projet et calendrier, réception et contrôle des données, suivi des indicateurs, Kobo, ODK et DHIS2, activités et budget, redevabilité et évaluations, rapports périodiques des bailleurs, agenda et tâches, portefeuille et tableau de bord, travail en équipe chiffré |
 
 Les projets créés avec les versions 0.2 à 0.5 s'ouvrent dans la 1.0 sans perte ; une copie est faite avant leur mise à niveau.

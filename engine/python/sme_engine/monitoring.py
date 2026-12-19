@@ -49,6 +49,7 @@ KIND = {
     "score": "level",
     "scale": "level",
     "milestone": "milestone",
+    "custom": "level",
 }
 # Aggregation in time: cumulative (sum), last value, mean of the periods, maximum.
 TIME_MODES = ("sum", "last", "mean", "max")

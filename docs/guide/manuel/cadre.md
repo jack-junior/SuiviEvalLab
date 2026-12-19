@@ -1,4 +1,4 @@
-# Vue d'ensemble et cadre de résultats
+# Vue d'ensemble et logique d'intervention
 
 ## Vue d'ensemble
 
@@ -9,7 +9,7 @@ C'est l'écran qui s'affiche à l'ouverture d'un projet. Il répond en un coup d
 *Figure 6. Vue d'ensemble : chiffres clés et état de chaque indicateur.*
 
 - **Le nom du projet** : un clic dessus permet de le renommer.
-- **Quatre cartes** : nombre d'éléments du cadre de résultats, nombre d'indicateurs, nombre de jeux de données, accès au rapport. Chaque carte mène à l'écran correspondant.
+- **Quatre cartes** : nombre d'éléments de la logique d'intervention, nombre d'indicateurs, nombre de jeux de données, accès au rapport. Chaque carte mène à l'écran correspondant.
 - **Le tableau des indicateurs**, dans l'ordre du cadre : référence, valeur actuelle, cible, taux de réalisation (avec une barre) et statut. Le bouton **« Voir l'analyse »** ouvre le détail.
 
 ### Comment le statut est déterminé
@@ -33,13 +33,13 @@ La référence vient des données de l'enquête de référence si elle est impor
 
 Pour un **indicateur de suivi de routine** (voir [Indicateurs](indicateurs.md)), la valeur actuelle est la valeur à date saisie période par période. Quand des valeurs prévues sont saisies, le statut compare plutôt le réalisé au **prévu à date** : 90 % du prévu ou plus, l'indicateur est en bonne voie ; en dessous, il est en retard. Une cible déjà atteinte donne toujours « Atteint ».
 
-## Cadre de résultats
+## Logique d'intervention
 
-Le cadre de résultats décrit la logique du projet, du changement de long terme visé jusqu'aux activités.
+La logique d'intervention, aussi appelée cadre logique, décrit le projet du changement de long terme visé jusqu'aux activités.
 
-![Cadre de résultats](../img/11-cadre-resultats.png)
+![Logique d'intervention](../img/11-cadre-resultats.png)
 
-*Figure 7. Le cadre de résultats du projet d'exemple.*
+*Figure 7. La logique d'intervention du projet d'exemple.*
 
 ### Les niveaux et le modèle du bailleur
 
@@ -90,4 +90,4 @@ La fiche d'un résultat comporte, sous l'intitulé et la description, un champ *
 
 À droite de chaque résultat, le nombre d'indicateurs rattachés est affiché.
 
-Le cadre est repris dans le rapport Word (chapitre « Cadre de résultats ») et dans le plan de suivi Excel (deuxième feuille).
+La logique d'intervention est reprise dans le rapport Word (chapitre « Logique d'intervention ») et dans le plan de suivi Excel (deuxième feuille).

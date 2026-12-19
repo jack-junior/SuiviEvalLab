@@ -10,6 +10,7 @@ import { useLabels } from "../labels";
 import { useProject } from "../state";
 import { Confirm, Empty, Field, IconButton, Notice, Panel, useValueFormat } from "../ui";
 import { Dhis2Picker } from "./Connections";
+import { CustomTypes } from "./CustomTypes";
 import { IndicatorRule } from "./IndicatorRule";
 import { LibraryPanel } from "./Library";
 import { useLevels } from "../frameworks";
@@ -40,6 +41,8 @@ const blank = (node_id: string): Draft => ({
   frequency: "",
   responsible: "",
   target_date: "",
+  custom_type: null,
+  custom_inputs: {},
 });
 
 /** Number typed by the user: percentages in %, stored as shares. */
@@ -58,6 +61,7 @@ export function Indicators() {
   const { colText, valText } = useLabels();
   const fmt = useValueFormat();
   const [draft, setDraft] = useState<Draft | null>(null);
+  const [typesOpen, setTypesOpen] = useState(false);
   const [targetText, setTargetText] = useState("");
   const [baseText, setBaseText] = useState("");
   const [deleting, setDeleting] = useState<Indicator | null>(null);
@@ -137,6 +141,10 @@ export function Indicators() {
         }),
       )
       .join(ind.combine === "any" ? t("indicators.or") : t("indicators.and"));
+    if (ind.unit === "custom")
+      return ind.custom_name
+        ? t("ctype.rule", { name: ind.custom_name, formula: ind.custom_formula ?? "" })
+        : t("indicators.noRule");
     if (ind.unit === "percent")
       return conds.length ? t("indicators.rulePercent2", { conditions: condText }) : t("indicators.noRule");
     if (ind.unit === "count")
@@ -176,6 +184,9 @@ export function Indicators() {
             data-testid="open-library"
           >
             {t("library.open")}
+          </button>
+          <button className="btn" onClick={() => setTypesOpen(true)} data-testid="ctype-manage">
+            {t("ctype.manage")}
           </button>
           <button
             className="btn primary"
@@ -465,7 +476,12 @@ export function Indicators() {
           ) : columns.size === 0 ? (
             <p className="muted small">{t("indicators.noDataYet")}</p>
           ) : (
-            <IndicatorRule draft={draft} onChange={(d) => setDraft({ ...draft, ...d })} columns={columns} />
+            <IndicatorRule
+              draft={draft}
+              onChange={(d) => setDraft({ ...draft, ...d })}
+              columns={columns}
+              onManageTypes={() => setTypesOpen(true)}
+            />
           )}
 
           <h3 className="panel-section">{t("indicators.values")}</h3>
@@ -500,6 +516,8 @@ export function Indicators() {
           </div>
         </Panel>
       )}
+
+      {typesOpen && <CustomTypes onClose={() => setTypesOpen(false)} />}
 
       {library !== false && <LibraryPanel nodeId={library} onClose={() => setLibrary(false)} />}
 

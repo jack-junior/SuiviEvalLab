@@ -16,7 +16,7 @@ L'écran Rapport produit les trois documents qui sortent de l'application : le 
 | Résultats par résultat attendu | Pour chaque indicateur : définition, texte d'interprétation, graphique avec intervalles et cible, tableau de désagrégation, source |
 | Analyses statistiques | Les analyses de l'écran [Analyses libres](analyses-libres.md), avec leur lecture, leurs tableaux et graphiques |
 | Analyses complémentaires | Les tests enregistrés depuis l'assistant, avec leur conclusion |
-| Cadre de résultats | La chaîne de résultats avec ses indicateurs |
+| Logique d'intervention | Les niveaux du projet, de l'impact aux activités, avec leurs indicateurs |
 | Annexe A. Données et nettoyage | Pour chaque collecte : fichier, date d'import, lignes, plan d'enquête, journal de nettoyage complet avec justifications et effets |
 | Annexe B. Méthodes statistiques | Les méthodes d'estimation et les tests effectivement utilisés, la définition du taux de réalisation |
 | Sources des données | Les attributions et licences des jeux de données |
@@ -89,7 +89,7 @@ Chaque point a un lien **« Corriger »** qui ouvre le bon écran. Les **remar
 
 *Figure 41. Le plan de suivi ouvert dans un tableur.*
 
-Colonnes : code, niveau, résultat, indicateur, définition, **mode de calcul rédigé en phrase** (avec les libellés du questionnaire), unité, désagrégation, source, méthode de collecte, fréquence, responsable, référence, cible, échéance, valeur actuelle, réalisation, statut (coloré). Une seconde feuille reprend le cadre de résultats. Le classeur reste modifiable et s'imprime en paysage sur une page de large.
+Colonnes : code, niveau, résultat, indicateur, définition, **mode de calcul rédigé en phrase** (avec les libellés du questionnaire), unité, désagrégation, source, méthode de collecte, fréquence, responsable, référence, cible, échéance, valeur actuelle, réalisation, statut (coloré). Une seconde feuille reprend la logique d'intervention. Le classeur reste modifiable et s'imprime en paysage sur une page de large.
 
 ## Tableau de bord à partager
 

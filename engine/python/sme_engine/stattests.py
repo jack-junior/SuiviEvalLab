@@ -20,6 +20,7 @@ from typing import Any
 
 import polars as pl
 
+from . import datasets
 from .rpc import INVALID_PARAMS, RpcError
 
 QUESTIONS = ("groups", "target", "paired")
@@ -115,11 +116,14 @@ def prepare(svc: Any, spec: dict[str, Any]) -> tuple[str, pl.DataFrame, dict[str
         g = spec["group"]
         if g not in df.columns:
             raise _err(f"Unknown column: {g}", "column_not_found")
-        table = df.select([*design_cols, _outcome(col, kind, values).alias(".y"), pl.col(g).cast(pl.Utf8).alias(".g")])
+        table = datasets.apply_weight_type(
+            df.select([*design_cols, _outcome(col, kind, values).alias(".y"), pl.col(g).cast(pl.Utf8).alias(".g")]),
+            design,
+        )
         args["y_code"] = f"{y_code}\ndonnees$groupe <- donnees$`{g}`"
         return "test_groups", table, args
     if spec["question"] == "target":
-        table = df.select([*design_cols, _outcome(col, kind, values).alias(".y")])
+        table = datasets.apply_weight_type(df.select([*design_cols, _outcome(col, kind, values).alias(".y")]), design)
         args["target"] = spec["target"]
         args["y_code"] = y_code
         return "test_target", table, args
@@ -134,21 +138,25 @@ def prepare(svc: Any, spec: dict[str, Any]) -> tuple[str, pl.DataFrame, dict[str
         args["y_code"] = f"{_r_y(col, kind, values, 'avant')}\n{_r_y(b, kind, values, 'apres')}"
         return "test_paired", table, args
     other = svc.dataset_spec(spec["dataset_b_id"])
-    key_a, key_b = ds.get("id_column"), other.get("id_column")
+    key_a, key_b = datasets.id_columns(ds), datasets.id_columns(other)
     if not key_a or not key_b:
         raise _err("Both datasets need an identifier column", "test_no_id")
+    if len(key_a) != len(key_b):
+        raise _err("The two datasets need the same number of identifier columns", "test_id_mismatch")
     _, df_b, _ = svc.cleaned(other["id"])
     if col not in df_b.columns:
         raise _err(f"Unknown column in the second dataset: {col}", "column_not_found")
-    left = df.select([pl.col(key_a).alias(".id"), _outcome(col, kind, values).alias(".y")]).unique(".id", keep="first")
-    right = df_b.select([pl.col(key_b).alias(".id"), _outcome(col, kind, values).alias(".y2")]).unique(
+    left = df.select([datasets.key_expr(key_a).alias(".id"), _outcome(col, kind, values).alias(".y")]).unique(
+        ".id", keep="first"
+    )
+    right = df_b.select([datasets.key_expr(key_b).alias(".id"), _outcome(col, kind, values).alias(".y2")]).unique(
         ".id", keep="first"
     )
     table = left.join(right, on=".id", how="inner").drop(".id")
     if table.height < 3:
         raise _err("Fewer than 3 identifiers are found in both datasets", "test_no_pairs")
     args["y_code"] = (
-        f"# Paires : jointure des deux jeux de données sur `{key_a}` et `{key_b}`\n"
+        f"# Paires : jointure des deux jeux de données sur `{' + '.join(key_a)}` et `{' + '.join(key_b)}`\n"
         f"{_r_y(col, kind, values, 'avant')}\n{_r_y(col, kind, values, 'apres')}"
     )
     return "test_paired", table, args

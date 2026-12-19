@@ -25,7 +25,9 @@ import { Setup } from "./screens/Setup";
 import { Tests } from "./screens/Tests";
 import { ProjectTodayScreen, WorkspaceToday } from "./screens/Today";
 import { Tracking } from "./screens/Tracking";
+import { Compare } from "./screens/Compare";
 import { Workplan } from "./screens/Workplan";
+import { FEATURES } from "./features";
 import { Workshop } from "./screens/Workshop";
 import { TrustDialog } from "./TrustDialog";
 import { useProject, View } from "./state";
@@ -55,7 +57,7 @@ const NAV: { group?: string; items: { view: View; icon: string }[] }[] = [
     items: [
       { view: "framework", icon: "tree" },
       { view: "indicators", icon: "target" },
-      { view: "plan", icon: "plan" },
+      ...(FEATURES.monitoringPlan ? [{ view: "plan" as View, icon: "plan" }] : []),
     ],
   },
   {
@@ -64,6 +66,7 @@ const NAV: { group?: string; items: { view: View; icon: string }[] }[] = [
       { view: "overview", icon: "chart" },
       { view: "data", icon: "table" },
       { view: "analysis", icon: "chart" },
+      { view: "compare", icon: "scale" },
       { view: "tests", icon: "scale" },
       { view: "workshop", icon: "calc" },
       { view: "evaluations", icon: "clipboard" },
@@ -398,6 +401,8 @@ export function App() {
             <Data />
           ) : view === "analysis" ? (
             <Analysis />
+          ) : view === "compare" ? (
+            <Compare />
           ) : view === "tests" ? (
             <Tests />
           ) : view === "workshop" ? (

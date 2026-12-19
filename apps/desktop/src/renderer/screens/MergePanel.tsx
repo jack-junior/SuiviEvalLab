@@ -5,7 +5,7 @@
 // The merged dataset keeps no data of its own; it follows the cleaning of its sources.
 
 import { useEffect, useState } from "react";
-import { allColumns, call, Dataset, MergeStats, Round } from "../api";
+import { allColumns, call, Dataset, idColumnsOf, MergeStats, Round } from "../api";
 import { useI18n } from "../i18n";
 import { useLabels } from "../labels";
 import { useProject } from "../state";
@@ -26,7 +26,7 @@ export function guessKeys(left: Dataset, right: Dataset): [string, string] {
   const common = l.filter((c) => r.includes(c) && !c.startsWith("_"));
   const id = common.find((c) => /(^|_)(id|code|key)$|^id_|_id_/i.test(c)) ?? common[0];
   if (id) return [id, id];
-  return [left.id_column ?? l[0] ?? "", right.id_column ?? r[0] ?? ""];
+  return [idColumnsOf(left)[0] ?? l[0] ?? "", idColumnsOf(right)[0] ?? r[0] ?? ""];
 }
 
 export function MergePanel({ onClose }: { onClose: () => void }) {

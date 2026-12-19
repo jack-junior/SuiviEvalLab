@@ -7,7 +7,9 @@
 # cleaned, and a specification:
 #   type     "proportion" (share of `success` values of `var`), "mean" (mean of `var`),
 #            "total" (sum of `var`; with weights, the estimated population total) or
-#            "ratio" (sum of `var` / sum of `den`)
+#            "ratio" (sum of `var` / sum of `den`) or
+#            "custom" (a formula `expr` over the weighted totals of the columns `vars`,
+#            e.g. a relative risk; delta method, see sme_custom_one)
 #   weights  column of sampling weights, or NULL
 #   strata   character vector of stratification columns (combined), or NULL
 #   cluster  column of primary sampling units, or NULL
@@ -23,14 +25,18 @@ options(survey.lonely.psu = "adjust")
 sme_null <- function(x) if (is.null(x) || length(x) == 0 || identical(x, "")) NULL else unlist(x)
 
 # Outcome column .y (0/1 for proportions, numeric for means) and design columns.
-sme_prepare <- function(df, type, var, success, weights, strata, cluster, den = NULL) {
-  if (!var %in% names(df)) stop("Variable absente : ", var)
+sme_prepare <- function(df, type, var, success, weights, strata, cluster, den = NULL, vars = NULL) {
+  if (type == "custom") {
+    for (v in vars) if (!v %in% names(df)) stop("Variable absente : ", v)
+  } else if (!var %in% names(df)) stop("Variable absente : ", var)
   if (type == "ratio" && (is.null(den) || !den %in% names(df))) stop("Dénominateur absent : ", den)
   for (v in c(weights, strata, cluster)) if (!v %in% names(df)) stop("Variable absente : ", v)
   if (type == "proportion") {
     y <- ifelse(is.na(df[[var]]), NA_real_, as.numeric(df[[var]] %in% unlist(success)))
   } else if (type %in% c("mean", "total", "ratio")) {
     y <- suppressWarnings(as.numeric(df[[var]]))
+  } else if (type == "custom") {
+    y <- rep(0, nrow(df))
   } else {
     stop("Type inconnu : ", type)
   }
@@ -61,10 +67,35 @@ sme_design <- function(df, weights, strata, cluster) {
   )
 }
 
+# A formula over the weighted totals of some columns, with its interval by the delta method
+# (survey::svycontrast). `expr` is written by the Python engine from a parsed formula, never
+# from free text. interval "log" suits a ratio: exp(log(estimate) +/- t * se / estimate).
+sme_custom_one <- function(df, vars, expr, interval, weights, strata, cluster, level) {
+  n <- nrow(df)
+  d <- if (sme_has_design(weights, strata, cluster)) sme_design(df, weights, strata, cluster) else
+    suppressWarnings(survey::svydesign(ids = ~1, data = df))
+  fml <- stats::as.formula(paste0("~", paste0("`", vars, "`", collapse = " + ")))
+  con <- survey::svycontrast(survey::svytotal(fml, d), parse(text = expr)[[1]])
+  est <- as.numeric(con)
+  se <- as.numeric(survey::SE(con))
+  if (length(est) != 1 || !is.finite(est) || !is.finite(se)) {
+    return(list(estimate = NULL, ci_low = NULL, ci_high = NULL, se = NULL, n = n))
+  }
+  q <- stats::qt(1 - (1 - level) / 2, df = max(1, survey::degf(d)))
+  if (identical(interval, "log") && est > 0) {
+    ci <- exp(log(est) + c(-1, 1) * q * se / est)
+  } else {
+    ci <- est + c(-1, 1) * q * se
+  }
+  list(estimate = est, ci_low = ci[1], ci_high = ci[2], se = se, n = n)
+}
+
 # One estimate on a prepared table.
-sme_estimate_one <- function(df, type, weights, strata, cluster, level) {
+sme_estimate_one <- function(df, type, weights, strata, cluster, level, vars = NULL, expr = NULL,
+                             interval = "linear") {
   n <- nrow(df)
   if (n == 0) return(list(estimate = NULL, ci_low = NULL, ci_high = NULL, se = NULL, n = 0))
+  if (type == "custom") return(sme_custom_one(df, vars, expr, interval, weights, strata, cluster, level))
   if (type == "ratio") {
     # Delta-method interval from survey::svyratio; without a design, equal weights.
     d <- if (sme_has_design(weights, strata, cluster)) sme_design(df, weights, strata, cluster) else
@@ -104,7 +135,34 @@ sme_estimate_one <- function(df, type, weights, strata, cluster, level) {
   list(estimate = as.numeric(m), ci_low = ci[1], ci_high = ci[2], se = as.numeric(survey::SE(m)), n = n)
 }
 
-sme_script <- function(type, var, success, weights, strata, cluster, by, level, den = NULL, y_code = NULL) {
+sme_custom_script <- function(vars, expr, interval, weights, strata, cluster, level, y_code) {
+  head <- paste0(
+    "# Donnees nettoyees exportees par SuiviEvalLab (une ligne par observation)\n",
+    'donnees <- read.csv("donnees_nettoyees.csv", na.strings = "", check.names = FALSE)\n',
+    y_code, "\n"
+  )
+  st <- if (is.null(strata)) "" else
+    sprintf("donnees$strate <- interaction(donnees[, c(%s)], drop = TRUE)\n",
+            paste0('"', strata, '"', collapse = ", "))
+  plan <- sprintf(
+    "library(survey)\noptions(survey.lonely.psu = \"adjust\")\n%splan <- svydesign(ids = %s, strata = %s, weights = %s, data = donnees, nest = TRUE)\n",
+    st,
+    if (is.null(cluster)) "~1" else sprintf("~`%s`", cluster),
+    if (is.null(strata)) "NULL" else "~strate",
+    if (is.null(weights)) "NULL" else sprintf("~`%s`", weights)
+  )
+  totals <- sprintf("totaux <- svytotal(~%s, plan)\n", paste0("`", vars, "`", collapse = " + "))
+  est <- sprintf("res <- svycontrast(totaux, quote(%s))\ncoef(res)\nSE(res)\n", expr)
+  ci <- if (identical(interval, "log"))
+    sprintf("q <- qt(1 - (1 - %s) / 2, df = degf(plan))\nexp(log(coef(res)) + c(-1, 1) * q * SE(res) / coef(res))", level)
+  else
+    sprintf("q <- qt(1 - (1 - %s) / 2, df = degf(plan))\ncoef(res) + c(-1, 1) * q * SE(res)", level)
+  paste0(head, plan, totals, est, ci)
+}
+
+sme_script <- function(type, var, success, weights, strata, cluster, by, level, den = NULL, y_code = NULL,
+                       vars = NULL, expr = NULL, interval = "linear") {
+  if (type == "custom") return(sme_custom_script(vars, expr, interval, weights, strata, cluster, level, y_code))
   # `y_code`: R lines given by the Python engine when the outcome is built from
   # several columns (conditions, groups); otherwise the outcome is the column itself.
   y <- if (!is.null(y_code)) {
@@ -154,12 +212,14 @@ sme_script <- function(type, var, success, weights, strata, cluster, by, level, 
   paste0(head, plan, est)
 }
 
-sme_estimate <- function(path, type, var, success = NULL, weights = NULL, strata = NULL,
-                         cluster = NULL, by = NULL, level = 0.95, den = NULL, y_code = NULL) {
+sme_estimate <- function(path, type, var = NULL, success = NULL, weights = NULL, strata = NULL,
+                         cluster = NULL, by = NULL, level = 0.95, den = NULL, y_code = NULL,
+                         vars = NULL, expr = NULL, interval = "linear") {
   weights <- sme_null(weights); strata <- sme_null(strata); cluster <- sme_null(cluster); by <- sme_null(by)
-  df <- sme_prepare(sme_read_table(path), type, var, success, weights, strata, cluster, den)
-  if (nrow(df) == 0) stop("Aucune observation utilisable pour ", var)
-  res <- sme_estimate_one(df, type, weights, strata, cluster, level)
+  vars <- sme_null(vars)
+  df <- sme_prepare(sme_read_table(path), type, var, success, weights, strata, cluster, den, vars)
+  if (nrow(df) == 0) stop("Aucune observation utilisable pour ", if (is.null(var)) "l'indicateur" else var)
+  res <- sme_estimate_one(df, type, weights, strata, cluster, level, vars, expr, interval)
   groups <- list()
   if (!is.null(by)) {
     if (!by %in% names(df)) stop("Variable absente : ", by)
@@ -180,9 +240,11 @@ sme_estimate <- function(path, type, var, success = NULL, weights = NULL, strata
     proportion = if (design) "survey_logit" else "wilson",
     mean = if (design) "survey_mean" else "t_mean",
     total = if (design) "survey_total" else "count",
-    ratio = if (design) "survey_ratio" else "ratio"
+    ratio = if (design) "survey_ratio" else "ratio",
+    custom = "custom_delta"
   )
-  res$script <- sme_script(type, var, success, weights, strata, cluster, by, level, den, sme_null(y_code))
+  res$script <- sme_script(type, var, success, weights, strata, cluster, by, level, den, sme_null(y_code),
+                           vars, expr, interval)
   res
 }
 

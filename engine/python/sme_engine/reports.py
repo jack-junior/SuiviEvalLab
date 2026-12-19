@@ -162,6 +162,7 @@ L = {
             "score": "Score",
             "milestone": "Jalon",
             "scale": "Échelle",
+            "custom": "Type personnalisé",
         },
         "directions": {"increase": "Hausse", "decrease": "Baisse", "maintain": "Maintien"},
         "frequencies": {
@@ -298,6 +299,7 @@ L = {
             "score": "Score",
             "milestone": "Milestone",
             "scale": "Scale",
+            "custom": "Custom type",
         },
         "directions": {"increase": "Increase", "decrease": "Decrease", "maintain": "Maintain"},
         "frequencies": {
@@ -981,7 +983,12 @@ def _pirs(doc: Any, ctx: _Context, t: dict[str, Any], f: Fmt) -> None:
             [labels["definition"], ind.get("definition") or ""],
             [
                 labels["unit"],
-                t["units"].get(ind["unit"], ind["unit"]) + (f", {ind['unit_label']}" if ind.get("unit_label") else ""),
+                (
+                    ind.get("custom_name") or t["units"]["custom"]
+                    if ind["unit"] == "custom"
+                    else t["units"].get(ind["unit"], ind["unit"])
+                )
+                + (f", {ind['unit_label']}" if ind.get("unit_label") else ""),
             ],
             [labels["calculation"], calc],
             [labels["breakdown"], ", ".join((dis.get(k) or {}).get("name", k) for k in ind.get("breakdowns") or [])],

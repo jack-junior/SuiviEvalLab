@@ -24,7 +24,7 @@ ROUNDS = ("baseline", "midline", "endline", "monitoring")
 # Text read as a missing value. "NA" and empty cells are what Kobo and R write.
 DEFAULT_NA = ["", "NA", "N/A", "n/a", "NaN", "null", "NULL"]
 MAX_ROWS = 2_000_000
-SAMPLE_ROWS = 8
+SAMPLE_ROWS = 20
 
 
 def _err(message: str, key: str) -> RpcError:
@@ -180,6 +180,51 @@ def guess_design(columns: list[str]) -> dict[str, Any]:
     }
 
 
+# A row identifier may span several columns (village, household, person). The columns are joined with a
+# separator that cannot appear in survey text; a row with an empty part has no identifier.
+KEY_SEP = "\x1f"
+MAX_ID_COLUMNS = 5
+
+
+def id_columns(spec: dict[str, Any]) -> list[str]:
+    """The identifier columns of a dataset, whether saved as a list or as the older single column."""
+    cols = spec.get("id_columns")
+    if isinstance(cols, list) and cols:
+        return [c for c in cols if isinstance(c, str)]
+    one = spec.get("id_column")
+    return [one] if isinstance(one, str) and one else []
+
+
+def key_expr(columns: list[str]) -> pl.Expr:
+    """One text key from one or several columns; null when any part is missing."""
+    parts = [pl.col(c).cast(pl.Utf8).str.strip_chars() for c in columns]
+    if len(parts) == 1:
+        return parts[0]
+    return pl.concat_str(parts, separator=KEY_SEP, ignore_nulls=False)
+
+
+def readable_key(value: str) -> str:
+    return value.replace(KEY_SEP, " | ")
+
+
+def validate_id_columns(params: dict[str, Any], columns: list[str]) -> list[str]:
+    """The identifier columns asked for, in order and without repeats; `id_column` is the older single form."""
+    asked = params.get("id_columns")
+    if asked is None:
+        asked = [params["id_column"]] if params.get("id_column") else []
+    if not isinstance(asked, list) or not all(isinstance(c, str) for c in asked):
+        raise _err("id_columns must be a list of column names", "column_not_found")
+    out: list[str] = []
+    for c in asked:
+        if c not in columns:
+            raise _err(f"Unknown column: {c}", "column_not_found")
+        if c not in out:
+            out.append(c)
+    if len(out) > MAX_ID_COLUMNS:
+        raise _err(f"At most {MAX_ID_COLUMNS} identifier columns", "id_columns_too_many")
+    return out
+
+
 def guess_id(columns: list[str]) -> str | None:
     for c in columns:
         if c.lower() in ("_uuid", "x_uuid", "uuid", "hh_id", "id", "_id", "key", "instanceid"):
@@ -203,6 +248,7 @@ def inspect(path: Path, sheet: str | None = None) -> dict[str, Any]:
         "sample": df.head(SAMPLE_ROWS).rows(),
         "design": guess_design(df.columns),
         "id_column": guess_id(df.columns),
+        "id_columns": [c] if (c := guess_id(df.columns)) else [],
         # A Kobo or ODK questionnaire in the same workbook gives readable labels.
         "form": xlsform.find_form(path, sheets),
     }
@@ -246,6 +292,13 @@ def from_parquet(blob: bytes) -> pl.DataFrame:
     return pl.read_parquet(io.BytesIO(blob))
 
 
+# How the weight column is read: sampling weights (inverse of the chance of being selected, the usual survey
+# weight), frequency weights (a row stands for that many identical units) or normalised weights (sampling
+# weights rescaled to average about 1, so weighted counts are not numbers of people in the population).
+WEIGHT_TYPES = ("sampling", "frequency", "normalised")
+MAX_EXPANDED_ROWS = 2_000_000
+
+
 def validate_design(design: Any, columns: list[str]) -> dict[str, Any]:
     if not isinstance(design, dict):
         design = {}
@@ -255,7 +308,39 @@ def validate_design(design: Any, columns: list[str]) -> dict[str, Any]:
     for name in [weights, cluster, *strata]:
         if name is not None and name not in columns:
             raise _err(f"Unknown column: {name}", "column_not_found")
-    return {"weights": weights, "strata": strata, "cluster": cluster}
+    out: dict[str, Any] = {"weights": weights, "strata": strata, "cluster": cluster}
+    kind = design.get("weight_type") or "sampling"
+    if kind not in WEIGHT_TYPES:
+        raise _err(f"weight_type must be one of {WEIGHT_TYPES}", "weight_type_invalid")
+    # Only a non-default type is saved, so projects without it read as before.
+    if weights and kind != "sampling":
+        out["weight_type"] = kind
+    return out
+
+
+def weight_type(design: dict[str, Any]) -> str:
+    return (design.get("weight_type") or "sampling") if design.get("weights") else "sampling"
+
+
+def apply_weight_type(df: pl.DataFrame, design: dict[str, Any]) -> pl.DataFrame:
+    """The table the survey calculations run on.
+
+    Frequency weights repeat each row as many times as its weight (rounded) and the weight becomes 1, so
+    the number of observations is the number of units. Other types leave the table as it is.
+    """
+    col = design.get("weights")
+    if not col or weight_type(design) != "frequency" or col not in df.columns:
+        return df
+    counts = df[col].cast(pl.Float64, strict=False).round(0).fill_null(0).clip(lower_bound=0).cast(pl.UInt32)
+    total = int(counts.sum() or 0)
+    if total > MAX_EXPANDED_ROWS:
+        raise _err(
+            f"Frequency weights add up to {total} units; at most {MAX_EXPANDED_ROWS} are supported",
+            "weights_frequency_too_large",
+        )
+    work = df.with_columns(counts.alias("__n")).filter(pl.col("__n") > 0)
+    out = work.select(pl.all().exclude("__n").repeat_by(pl.col("__n"))).explode(pl.all())
+    return out.with_columns(pl.lit(1.0).alias(col))
 
 
 def now() -> str:
@@ -268,9 +353,10 @@ def new_spec(name: str, round_: str, path: Path, sheet: str | None, df: pl.DataF
     na_values = params.get("na_values")
     if not isinstance(na_values, list) or not all(isinstance(v, str) for v in na_values):
         na_values = DEFAULT_NA
-    id_column = params.get("id_column") or guess_id(df.columns)
-    if id_column is not None and id_column not in df.columns:
-        raise _err(f"Unknown column: {id_column}", "column_not_found")
+    ids = validate_id_columns(params, df.columns)
+    if not ids and "id_column" not in params and "id_columns" not in params:
+        guessed = guess_id(df.columns)
+        ids = [guessed] if guessed else []
     return {
         "name": name,
         "round": round_,
@@ -279,7 +365,9 @@ def new_spec(name: str, round_: str, path: Path, sheet: str | None, df: pl.DataF
         "imported_at": now(),
         "rows": df.height,
         "na_values": na_values,
-        "id_column": id_column,
+        # `id_column` stays for older readers: the first identifier column.
+        "id_column": ids[0] if ids else None,
+        "id_columns": ids,
         "design": validate_design(params.get("design") or guess_design(df.columns), df.columns),
         "attribution": str(params.get("attribution") or "")[:500],
         # SPSS and Stata files carry their own variable and value labels.

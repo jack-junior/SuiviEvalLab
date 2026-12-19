@@ -6,7 +6,7 @@
 One row per indicator, in framework order: result, definition, calculation in
 words, unit, breakdown, data source and collection method, frequency, who is
 responsible, baseline, target and its date, current value and status. A second
-sheet holds the targets by reporting period, a third the results chain. This is the table donors ask for in a
+sheet holds the targets by reporting period, a third the intervention logic. This is the table donors ask for in a
 monitoring and evaluation plan; it stays editable in Excel.
 """
 
@@ -23,7 +23,7 @@ from .report import Fmt, T
 P = {
     "fr": {
         "sheet": "Plan de suivi",
-        "sheet_fw": "Chaîne des résultats",
+        "sheet_fw": "Logique d'intervention",
         "sheet_targets": "Cibles par période",
         "targets_cols": ["Code", "Indicateur", "Unité", "Référence"],
         "total": "Fin de projet",
@@ -59,6 +59,7 @@ P = {
             "score": "Score ou indice",
             "milestone": "Jalon",
             "scale": "Échelle",
+            "custom": "Type personnalisé",
         },
         "freq": {
             "": "",
@@ -74,6 +75,11 @@ P = {
         "mean": "Moyenne de {col}",
         "count_rows": "Nombre d'observations où {cond} (pondéré : effectif estimé dans la population)",
         "count_sum": "Somme de {col}",
+        "custom": "{name} : {formula}, où {parts}",
+        "custom_count": "{letter} ({label}) = nombre d'observations où {cond}",
+        "custom_count_all": "{letter} ({label}) = nombre d'observations",
+        "custom_sum": "{letter} ({label}) = somme de {col}",
+        "custom_sum_if": "{letter} ({label}) = somme de {col} là où {cond}",
         "ratio": "Somme de {num} / somme de {den}",
         "ratio_k": "Somme de {num} / somme de {den}, multipliée par {k}",
         "cond": "{col} vaut {values}",
@@ -91,7 +97,7 @@ P = {
     },
     "en": {
         "sheet": "Monitoring plan",
-        "sheet_fw": "Results chain",
+        "sheet_fw": "Intervention logic",
         "sheet_targets": "Targets by period",
         "targets_cols": ["Code", "Indicator", "Unit", "Baseline"],
         "total": "End of project",
@@ -127,6 +133,7 @@ P = {
             "score": "Score or index",
             "milestone": "Milestone",
             "scale": "Scale",
+            "custom": "Custom type",
         },
         "freq": {
             "": "",
@@ -142,6 +149,11 @@ P = {
         "mean": "Mean of {col}",
         "count_rows": "Number of observations where {cond} (weighted: estimated number in the population)",
         "count_sum": "Sum of {col}",
+        "custom": "{name}: {formula}, where {parts}",
+        "custom_count": "{letter} ({label}) = number of observations where {cond}",
+        "custom_count_all": "{letter} ({label}) = number of observations",
+        "custom_sum": "{letter} ({label}) = sum of {col}",
+        "custom_sum_if": "{letter} ({label}) = sum of {col} where {cond}",
         "ratio": "Sum of {num} / sum of {den}",
         "ratio_k": "Sum of {num} / sum of {den}, times {k}",
         "cond": "{col} is {values}",
@@ -158,6 +170,31 @@ P = {
         "generated": "Generated on {date} with SuiviEvalLab",
     },
 }
+
+
+def _custom_calculation(ind: dict[str, Any], p: dict[str, Any], lang: str, label: Any) -> str:
+    """The formula of a type defined by the user and what each of its quantities means."""
+    inputs = ind.get("custom_inputs") or {}
+    if not ind.get("custom_formula") or not inputs:
+        return p["incomplete"]
+    parts = []
+    for letter in sorted(inputs):
+        b = inputs[letter]
+        base = {"letter": letter, "label": (ind.get("custom_labels") or {}).get(letter, letter)}
+        joiner = p["or"] if b.get("combine") == "any" else p["and"]
+        cond = joiner.join(
+            p["cond"].format(
+                col=f"« {label(c['column'])} »" if lang == "fr" else f'"{label(c["column"])}"',
+                values=", ".join(label(c["column"], v) for v in c["values"]),
+            )
+            for c in b.get("conditions") or []
+        )
+        if b["kind"] == "sum":
+            key = "custom_sum_if" if cond else "custom_sum"
+            parts.append(p[key].format(**base, col=label(b.get("column") or ""), cond=cond))
+        else:
+            parts.append(p["custom_count"].format(**base, cond=cond) if cond else p["custom_count_all"].format(**base))
+    return p["custom"].format(name=ind.get("custom_name") or "", formula=ind["custom_formula"], parts="; ".join(parts))
 
 
 def calculation(ind: dict[str, Any], lang: str, label: Any, f: Fmt) -> str:
@@ -177,6 +214,8 @@ def calculation(ind: dict[str, Any], lang: str, label: Any, f: Fmt) -> str:
         for c in conds
     )
     unit = ind["unit"]
+    if unit == "custom":
+        return _custom_calculation(ind, p, lang, label)
     if unit == "percent":
         return (
             p["share_any" if ind.get("combine") == "any" and len(conds) > 1 else "share"].format(cond=cond)
@@ -260,7 +299,8 @@ def generate(svc: Any, path: Path, lang: str) -> dict[str, Any]:
             ind["name"],
             ind.get("definition") or "",
             calculation(ind, lang, label, f),
-            p["units"][unit] + (f" ({ind['unit_label']})" if ind.get("unit_label") else ""),
+            (ind.get("custom_name") or p["units"][unit] if unit == "custom" else p["units"][unit])
+            + (f" ({ind['unit_label']})" if ind.get("unit_label") else ""),
             " × ".join(by),
             ind.get("source") or "",
             ind.get("method") or "",
@@ -297,7 +337,7 @@ def generate(svc: Any, path: Path, lang: str) -> dict[str, Any]:
         row_values = [
             node.get("code") or "",
             ind["name"],
-            p["units"][unit],
+            (ind.get("custom_name") or p["units"][unit] if unit == "custom" else p["units"][unit]),
             f.value(base, unit) if base is not None else "",
             *(f.value(by_period[x["code"]], unit) if x["code"] in by_period else "" for x in periods),
             f.value(ind["target"], unit) if ind.get("target") is not None else "",

@@ -4,6 +4,9 @@ Le suivi est le cœur du travail quotidien : recevoir les chiffres des partenair
 
 ## Le plan de suivi
 
+!!! note "Écran masqué dans les versions de test"
+    L'écran Plan de suivi n'apparaît pas dans le menu des versions de test 1.0.0-beta. Le plan de suivi Excel reste disponible dans l'écran Rapport.
+
 L'écran **Plan de suivi** rassemble, pour chaque indicateur, sa fiche (définition, méthode de calcul, source, fréquence, responsable), sa valeur de référence et ses **cibles par période**. Une cible révisée garde l'ancienne valeur et la raison de la révision dans son historique. Le plan s'exporte en Excel, et le calendrier de collecte (qui collecte quoi, quand) en découle.
 
 Un indicateur de suivi a un **type**, qui fixe la façon dont ses valeurs s'additionnent :

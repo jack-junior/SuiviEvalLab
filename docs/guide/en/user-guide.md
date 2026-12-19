@@ -52,7 +52,7 @@ The **agenda** shows the calendar deadlines, evaluation steps, meetings, activit
 
 ## Logframe and indicators
 
-The **Results chain** follows the donor's model (2 to 5 levels) and can also be edited as a logframe matrix, with assumptions. **Indicators** are created or taken from the **library** (146 sheets, 16 sectors, with definitions and public references).
+The **intervention logic** follows the donor's model (2 to 5 levels) and can also be edited as a logframe matrix, with assumptions. **Indicators** are created or taken from the **library** (146 sheets, 16 sectors, with definitions and public references).
 
 An indicator's **type** sets how its values add up:
 
@@ -99,6 +99,10 @@ The budget has lines with planned amounts by period. Expenses are typed or impor
 ## Surveys and analysis
 
 Survey data is imported from Excel, Kobo or ODK exports, CSV, SPSS or Stata; the original file is never changed. Every cleaning step is a rule in a journal (recode, exclusion, computed variable, classes, dates and durations, consistency checks, formulas, corrections by hand, accepted R scripts), justified, reversible and exportable as an R script. Indicators are computed by R with the `survey` package, with weights, strata and clusters and a 95 % confidence interval. Baseline and endline are compared with the difference, its interval, the p-value and the effect size; the test assistant chooses the right test from a question asked in plain words; free analyses (cross tables, regressions) follow the survey design. Each result gives the R script that reproduces it.
+
+A preview of the first 20 rows, with every column, is shown before an import. A new collection never overwrites an earlier one: each file stays a separate dataset with its own round, and the **Compare** screen sets two of them side by side (every indicator, with the difference, its interval and a test). The identifier of the rows can use up to five columns together, and the weight column can be read as survey weights (default), frequency weights (rows repeated) or normalised weights.
+
+When none of the four indicator types fits, define a **custom type**: two to eight quantities (counts under conditions, or sums of a column) combined by a formula such as `(A/B)/(C/D)` for a relative risk, with a linear or logarithmic interval. The formula is read by the application, never run as code; the estimate follows the survey design and its standard error comes from the delta method.
 
 ## Periodic reports and exports
 

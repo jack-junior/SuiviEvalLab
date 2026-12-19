@@ -6,9 +6,10 @@
 // and up to two breakdown columns.
 
 import { useEffect, useState } from "react";
-import { call, Condition, Indicator } from "../api";
+import { call, Condition, CustomInput, Indicator } from "../api";
 import { useI18n } from "../i18n";
 import { useLabels } from "../labels";
+import { useProject } from "../state";
 import { Field, IconButton } from "../ui";
 
 export type RuleDraft = Pick<
@@ -23,6 +24,8 @@ export type RuleDraft = Pick<
   | "multiplier"
   | "disaggregation"
   | "disaggregation2"
+  | "custom_type"
+  | "custom_inputs"
 >;
 
 export interface ColumnMeta {
@@ -153,14 +156,148 @@ function ConditionEditor({
   );
 }
 
-export function IndicatorRule({
+/** A custom type: pick the type, then say what each of its quantities is in the data. */
+function CustomRule({
   draft,
   onChange,
   columns,
+  onManage,
 }: {
   draft: RuleDraft;
   onChange: (d: Partial<RuleDraft>) => void;
   columns: Map<string, ColumnMeta>;
+  onManage?: () => void;
+}) {
+  const { t } = useI18n();
+  const { snap } = useProject();
+  const types = snap?.indicator_types ?? [];
+  const type = types.find((x) => x.id === draft.custom_type);
+  const inputs = draft.custom_inputs ?? {};
+  const textColumns = new Map([...columns].filter(([, c]) => c.type === "text" && c.distinct <= 40));
+  const bind = (letter: string, kind: "count" | "sum", patch: Partial<CustomInput>) =>
+    onChange({
+      custom_inputs: {
+        ...inputs,
+        [letter]: {
+          ...({ conditions: [], combine: "all", column: null } as Omit<CustomInput, "kind">),
+          ...inputs[letter],
+          kind,
+          ...patch,
+        },
+      },
+    });
+  return (
+    <>
+      {types.length === 0 ? (
+        <p className="muted small">{t("ctype.noTypes")}</p>
+      ) : (
+        <Field label={t("ctype.choose")}>
+          {(id) => (
+            <select
+              id={id}
+              className="input"
+              value={draft.custom_type ?? ""}
+              onChange={(e) => onChange({ custom_type: e.target.value || null, custom_inputs: {} })}
+              data-testid="indicator-custom-type"
+            >
+              <option value="">{t("common.choose")}</option>
+              {types.map((x) => (
+                <option key={x.id} value={x.id}>
+                  {x.name}
+                </option>
+              ))}
+            </select>
+          )}
+        </Field>
+      )}
+      {onManage && (
+        <div className="condition-tools">
+          <button className="btn" onClick={onManage} data-testid="ctype-open">
+            {types.length === 0 ? t("ctype.createHere") : t("ctype.manage")}
+          </button>
+        </div>
+      )}
+      {type && (
+        <>
+          <p className="muted small code">{t("ctype.formulaIs", { formula: type.formula })}</p>
+          {type.variables.map((v) => {
+            const b: CustomInput = inputs[v.name] ?? { kind: v.kind, conditions: [], combine: "all", column: null };
+            const conds = b.conditions.length ? b.conditions : v.kind === "count" ? [{ column: "", values: [] }] : [];
+            const setConds = (list: Condition[]) => bind(v.name, v.kind, { conditions: list });
+            return (
+              <fieldset className="condition-group" key={v.name} data-testid={`custom-${v.name}`}>
+                <legend>{t("ctype.bind", { letter: v.name, label: v.label })}</legend>
+                {v.kind === "sum" && (
+                  <ColumnSelect
+                    label={t("ctype.bindSumColumn")}
+                    value={b.column}
+                    onChange={(c) => bind(v.name, v.kind, { column: c })}
+                    columns={columns}
+                    numericOnly
+                    testId={`custom-${v.name}-column`}
+                  />
+                )}
+                {v.kind === "count" && <div className="field-hint">{t("ctype.bindCountHint")}</div>}
+                {v.kind === "sum" && b.conditions.length > 0 && <div className="field-hint">{t("ctype.sumWhere")}</div>}
+                {conds.map((c, i) => (
+                  <ConditionEditor
+                    key={i}
+                    index={i}
+                    cond={c}
+                    columns={textColumns.size ? textColumns : columns}
+                    onChange={(nc) => setConds(conds.map((x, j) => (j === i ? nc : x)))}
+                    onRemove={
+                      conds.length > 1 || v.kind === "sum" || c.column
+                        ? () => setConds(conds.filter((_, j) => j !== i))
+                        : undefined
+                    }
+                  />
+                ))}
+                <div className="condition-tools">
+                  {conds.length < 6 && (
+                    <button
+                      className="btn"
+                      onClick={() => setConds([...b.conditions, { column: "", values: [] }])}
+                      data-testid={`custom-${v.name}-add`}
+                    >
+                      {t("indicators.addCondition")}
+                    </button>
+                  )}
+                  {conds.length > 1 && (
+                    <div className="chips">
+                      {(["all", "any"] as const).map((m) => (
+                        <button
+                          key={m}
+                          className="chip"
+                          aria-pressed={b.combine === m}
+                          onClick={() => bind(v.name, v.kind, { combine: m })}
+                        >
+                          {t(`indicators.combine_${m}`)}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </fieldset>
+            );
+          })}
+          <div className="field-hint">{t("indicators.missingExcluded")}</div>
+        </>
+      )}
+    </>
+  );
+}
+
+export function IndicatorRule({
+  draft,
+  onChange,
+  columns,
+  onManageTypes,
+}: {
+  draft: RuleDraft;
+  onChange: (d: Partial<RuleDraft>) => void;
+  columns: Map<string, ColumnMeta>;
+  onManageTypes?: () => void;
 }) {
   const { t } = useI18n();
   const textColumns = new Map([...columns].filter(([, c]) => c.type === "text" && c.distinct <= 40));
@@ -170,6 +307,9 @@ export function IndicatorRule({
 
   return (
     <>
+      {draft.unit === "custom" && (
+        <CustomRule draft={draft} onChange={onChange} columns={columns} onManage={onManageTypes} />
+      )}
       {draft.unit === "count" && (
         <div className="field">
           <span className="label">{t("indicators.countMode")}</span>

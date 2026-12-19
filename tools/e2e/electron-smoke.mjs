@@ -67,7 +67,6 @@ const dialogs = [
   fileMerge,
   path.join(work, "nettoyage.R"),
   path.join(work, "tableau.html"),
-  path.join(work, "plan.xlsx"),
   path.join(work, "portefeuille.docx"),
   path.join(work, "exemple.sme"),
 ];
@@ -284,23 +283,37 @@ try {
   await id("indicator-save").click();
   await page.locator(".ind-row").first().waitFor();
 
-  // Monitoring plan: a target per quarter; changing it asks for a reason.
-  await id("nav-plan").click();
-  const q1 = page.locator('[data-testid$="-T1-2026"][data-testid^="target-"]');
-  await q1.fill("40");
-  await q1.press("Enter");
-  await page.waitForTimeout(500);
-  await q1.fill("35");
-  await q1.press("Enter");
-  await id("reason-panel").waitFor({ timeout: 30_000 });
-  await id("reason-text").fill("Rentrée scolaire décalée");
-  await id("reason-save").click();
+  // The monitoring plan screen is hidden from the menu in the test versions.
+  if ((await page.locator('[data-testid="nav-plan"]').count()) !== 0)
+    throw new Error("The monitoring plan should not be in the menu");
+
+  // A custom indicator type with its own formula (relative risk), then an indicator using it.
+  await id("nav-indicators").click();
+  await id("ctype-manage").click();
+  await id("ctype-new").click();
+  await id("ctype-preset-rr").click();
+  await id("ctype-save").click();
   await page
-    .locator('[data-testid$="-T1-2026"].revised')
+    .locator('[data-testid^="ctype-"]', { hasText: "Risque relatif" })
+    .first()
     .waitFor({ timeout: 30_000 });
-  if ((await q1.inputValue()) !== "35")
-    throw new Error("Revised target not shown");
-  await shot("monitoring-plan");
+  await page.keyboard.press("Escape");
+  await id("add-indicator").click();
+  await id("indicator-name").fill("Risque relatif de l'école proche");
+  await id("unit-custom").click();
+  await id("indicator-custom-type").selectOption({ label: "Risque relatif" });
+  for (const letter of ["A", "C"]) {
+    const box = page.locator(`[data-testid="custom-${letter}"]`);
+    await box
+      .locator('[data-testid="indicator-column"]')
+      .selectOption("primary_school_place");
+    await box.locator('[data-testid="value-within_2km"]').check();
+  }
+  await id("indicator-save").click();
+  await page
+    .locator(".ind-row", { hasText: "Risque relatif de l'école proche" })
+    .waitFor({ timeout: 30_000 });
+  notice("E2E custom type", "Relative risk type created and used by an indicator");
 
   // An indicator with periodic entry, broken down by sex.
   await id("nav-indicators").click();
@@ -696,13 +709,6 @@ try {
     (await id("report-checks").innerText()).replace(/\s+/g, " ").slice(0, 200),
   );
   await shot("report-checks");
-
-  // The monitoring plan in Excel, from its own screen.
-  await id("nav-plan").click();
-  await id("plan-export").click();
-  await id("plan-done").waitFor({ timeout: 120_000 });
-  if (statSync(path.join(work, "plan.xlsx")).size < 5_000)
-    throw new Error("Monitoring plan too small");
 
   // 2. Example project
   await id("close-project").click();

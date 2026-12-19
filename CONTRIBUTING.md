@@ -2,6 +2,8 @@
 
 Thank you for helping build SuiviEvalLab. This guide explains how to set up your machine, how we work together and what a change needs before it is merged.
 
+New to the code? [docs/code-tour.md](docs/code-tour.md) explains how the pieces fit and follows one feature through every layer.
+
 Read [docs/conventions.md](docs/conventions.md) before writing code: it holds the rules every contribution follows (languages, naming, interface writing, statistics, data handling).
 
 ## 1. Set up your machine

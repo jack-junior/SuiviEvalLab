@@ -3177,3 +3177,62 @@ tr.clickable:focus-visible {
 .input.grow {
   flex: 1;
 }
+
+/* Preview of a file before it is imported: scrolls both ways, header and row numbers stay in view. */
+.import-preview {
+  max-height: 340px;
+}
+.import-preview thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--surface);
+  white-space: nowrap;
+}
+.import-preview .row-no {
+  position: sticky;
+  left: 0;
+  background: var(--surface);
+  color: var(--encre-3);
+  text-align: right;
+}
+.import-preview thead .row-no {
+  z-index: 2;
+}
+
+/* Two selectors side by side, such as the two collections to compare. */
+.row-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+.row-fields .field {
+  flex: 1;
+  min-width: 220px;
+}
+
+/* Custom indicator types */
+.plain-list {
+  list-style: none;
+  margin: 0 0 var(--s-3, 12px);
+  padding: 0;
+}
+.plain-list .list-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--ligne);
+}
+.condition-group {
+  border: 1px solid var(--ligne);
+  border-radius: 8px;
+  margin: 0 0 12px;
+  padding: 8px 12px 12px;
+}
+.condition-group legend {
+  font-weight: 600;
+  padding: 0 6px;
+}

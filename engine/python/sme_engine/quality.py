@@ -29,6 +29,8 @@ from typing import Any
 
 import polars as pl
 
+from . import datasets
+
 SAMPLES = 5
 OUTLIER_K = 3.0
 MIN_NUMBERS = 20
@@ -86,8 +88,8 @@ def diagnose(df: pl.DataFrame, spec: dict[str, Any]) -> dict[str, Any]:
     issues: list[dict[str, Any]] = []
     design = spec.get("design") or {}
     weights = design.get("weights")
-    id_col = spec.get("id_column")
-    technical = {id_col, weights, design.get("cluster"), *(design.get("strata") or [])}
+    id_cols = datasets.id_columns(spec)
+    technical = {*id_cols, weights, design.get("cluster"), *(design.get("strata") or [])}
     value_labels = (spec.get("labels") or {}).get("values") or {}
 
     def add(key: str, column: str | None, count: int, samples: list[str] | None = None, fix=None, **extra: Any):
@@ -107,16 +109,16 @@ def diagnose(df: pl.DataFrame, spec: dict[str, Any]) -> dict[str, Any]:
     if n == 0:
         return {"rows": 0, "columns": len(df.columns), "issues": []}
 
-    if id_col and id_col in df.columns:
-        ids = df[id_col].drop_nulls()
+    if id_cols and all(c in df.columns for c in id_cols):
+        ids = df.select(datasets.key_expr(id_cols).alias("k")).to_series().drop_nulls()
         dup = ids.filter(ids.is_duplicated())
         if dup.len():
             add(
                 "duplicate_id",
-                id_col,
+                " + ".join(id_cols),
                 dup.len() - dup.n_unique(),
-                _samples(dup),
-                {"kind": "duplicates", "columns": [id_col], "note": ""},
+                _samples(dup.map_elements(datasets.readable_key, return_dtype=pl.Utf8)),
+                {"kind": "duplicates", "columns": list(id_cols), "note": ""},
             )
     else:
         extra_rows = n - df.unique().height
@@ -126,7 +128,7 @@ def diagnose(df: pl.DataFrame, spec: dict[str, Any]) -> dict[str, Any]:
     if weights and weights in df.columns:
         w = df[weights].cast(pl.Float64, strict=False)
         total = w.drop_nulls().sum()
-        if total and 0.5 * n <= total <= 2 * n:
+        if total and 0.5 * n <= total <= 2 * n and datasets.weight_type(design) == "sampling":
             # Weights near 1 on average: they correct proportions, but a weighted count is not
             # a number of households in the population.
             add("weights_normalised", weights, int(round(total)))

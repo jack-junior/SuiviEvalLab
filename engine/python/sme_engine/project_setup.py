@@ -9,8 +9,8 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING, Any
 
+from . import custom_types, indicators, library, schedule, targets
 from . import geo as geo_
-from . import library, schedule, targets
 from . import places as pl_
 from .project import Project, _err
 from .rpc import Server
@@ -30,6 +30,7 @@ def state(p: Project) -> dict[str, Any]:
         "places": p.records("place"),
         "partners": p.records("partner"),
         "disaggregations": p.records("disaggregation"),
+        "indicator_types": custom_types.load(p),
         "targets": by_indicator,
     }
 
@@ -328,6 +329,19 @@ def register_setup(server: Server, svc: Service) -> None:
     @server.method("disaggregation.move")
     def dis_move(params: dict[str, Any]) -> dict[str, Any]:
         project().move_record("disaggregation", params.get("id"), params.get("direction"))
+        return svc.snapshot()
+
+    # Indicator types defined by the user, each with its own formula
+    @server.method("indicator_type.save")
+    def type_save(params: dict[str, Any]) -> dict[str, Any]:
+        created = custom_types.save(project(), params.get("type"), params.get("id"))
+        custom_types.sync_indicators(project(), custom_types.get(project(), created), indicators._conditions)
+        svc._results.clear()
+        return {**svc.snapshot(), "created": created}
+
+    @server.method("indicator_type.delete")
+    def type_delete(params: dict[str, Any]) -> dict[str, Any]:
+        custom_types.delete(project(), params.get("id"))
         return svc.snapshot()
 
     # Workspace: summaries of the projects known to this computer. The paths come
